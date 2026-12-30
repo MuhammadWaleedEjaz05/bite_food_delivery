@@ -95,6 +95,19 @@ Future<void> pumpAddressScreen(
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
+          if (call.method == 'create') return 0;
+          if (call.method == 'resize') {
+            return const <String, dynamic>{'width': 0.0, 'height': 0.0};
+          }
+          return null;
+        });
+  });
+
   test('AddressModel serialization and copyWith', () {
     final json = sampleAddress.toJson();
     expect(json['id'], 'addr-1');

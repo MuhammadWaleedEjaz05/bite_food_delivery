@@ -1,6 +1,7 @@
+import 'package:bite_food_delivery/features/checkout/data/checkout_cart_reader.dart';
 import 'package:bite_food_delivery/features/checkout/data/stripe_card_payment_gateway.dart';
 import 'package:bite_food_delivery/features/checkout/domain/card_payment_gateway.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:dio/dio.dart';
 import 'package:bite_food_delivery/features/checkout/bloc/checkout_cubit.dart';
 import 'package:bite_food_delivery/features/checkout/domain/checkout_repository.dart';
 import 'package:bite_food_delivery/features/checkout/data/firebase_checkout_repository.dart';
@@ -77,14 +78,22 @@ abstract final class Di {
     sl.registerFactoryParam<OrderCubit, NotificationsCubit, void>(
       (notifications, _) => OrderCubit(notificationsCubit: notifications),
     );
+    sl.registerLazySingleton<CheckoutCartReader>(
+      () => CheckoutCartReader(database),
+    );
     sl.registerLazySingleton<CheckoutRepository>(
       () => FirebaseCheckoutRepository(
-        FirebaseFunctions.instanceFor(region: 'us-central1'),
+        database,
+        currentUserId: () => getCurrentUser()?.uid,
+        cartReader: sl<CheckoutCartReader>(),
       ),
     );
     sl.registerLazySingleton<CardPaymentGateway>(
       () => StripeCardPaymentGateway(
-        FirebaseFunctions.instanceFor(region: 'us-central1'),
+        database: database,
+        dio: Dio(),
+        currentUserId: () => getCurrentUser()?.uid,
+        cartReader: sl<CheckoutCartReader>(),
       ),
     );
     sl.registerFactory(

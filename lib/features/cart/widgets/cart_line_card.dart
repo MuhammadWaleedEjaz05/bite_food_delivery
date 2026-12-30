@@ -1,9 +1,11 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:bite_food_delivery/widgets/app_text.dart';
+import 'package:bite_food_delivery/app/theme/app_text_styles.dart';
+import 'package:bite_food_delivery/core/extensions/theme_extensions.dart';
+import 'package:bite_food_delivery/widgets/app_bouncing_tap.dart';
 import 'package:bite_food_delivery/widgets/app_network_image.dart';
 import 'package:bite_food_delivery/widgets/app_stepper_pill.dart';
-import 'package:bite_food_delivery/app/theme/app_text_styles.dart';
+import 'package:bite_food_delivery/widgets/app_text.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class CartLineCard extends StatelessWidget {
   const CartLineCard({
@@ -18,7 +20,10 @@ class CartLineCard extends StatelessWidget {
     required this.decreaseLabel,
     required this.onIncrease,
     required this.onDecrease,
+    this.onRemove,
+    this.busy = false,
   });
+
   final String name,
       options,
       imageUrl,
@@ -27,161 +32,220 @@ class CartLineCard extends StatelessWidget {
       increaseLabel,
       decreaseLabel;
   final int quantity;
-  final VoidCallback? onIncrease, onDecrease;
-
-  Color _pastelBg(bool dark) {
-    final hash = name.codeUnits.fold(0, (a, b) => a + b);
-    if (dark) {
-      final darkPastels = [
-        const Color(0xFF1B271F),
-        const Color(0xFF192330),
-        const Color(0xFF292419),
-        const Color(0xFF2A1E1A),
-      ];
-      return darkPastels[hash % darkPastels.length];
-    } else {
-      final lightPastels = [
-        const Color(0xFFE9F6EE),
-        const Color(0xFFEBF3FE),
-        const Color(0xFFFEF8E7),
-        const Color(0xFFFFEFEA),
-      ];
-      return lightPastels[hash % lightPastels.length];
-    }
-  }
-
-  Color _pastelBorder(bool dark) {
-    final hash = name.codeUnits.fold(0, (a, b) => a + b);
-    if (dark) {
-      final darkBorders = [
-        const Color(0xFF2E4535),
-        const Color(0xFF283B4E),
-        const Color(0xFF453D28),
-        const Color(0xFF442E28),
-      ];
-      return darkBorders[hash % darkBorders.length];
-    } else {
-      final lightBorders = [
-        const Color(0xFFC7EBD4),
-        const Color(0xFFCCE1FD),
-        const Color(0xFFF7E6B8),
-        const Color(0xFFFBD4C7),
-      ];
-      return lightBorders[hash % lightBorders.length];
-    }
-  }
+  final VoidCallback? onIncrease, onDecrease, onRemove;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = _pastelBg(dark);
-    final border = _pastelBorder(dark);
+    final colors = context.appColors;
+    final stageBg = dark ? const Color(0xFF21212B) : const Color(0xFFFAF6F2);
+    final optionChips = options
+        .split(' · ')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(22).r,
-        border: Border.all(color: border, width: 1.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.25 : 0.04),
-            blurRadius: 12.r,
-            offset: Offset(0, 4.h),
+    final rawImage = AppNetworkImage(
+      url: imageUrl,
+      width: 82.r,
+      height: 82.r,
+      radius: 18,
+      fit: BoxFit.cover,
+      fallback: ColoredBox(
+        color: stageBg,
+        child: Center(
+          child: Icon(
+            Icons.fastfood_rounded,
+            size: 28.r,
+            color: colors.onSurfaceVariant.withValues(alpha: 0.42),
           ),
-        ],
+        ),
       ),
-      padding: EdgeInsets.all(14.r),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: dark ? 0.08 : 0.7),
-                  borderRadius: BorderRadius.circular(16).r,
-                ),
-                padding: EdgeInsets.all(4.r),
-                child: AppNetworkImage(
-                  url: imageUrl,
-                  width: 64.r,
-                  height: 64.r,
-                  radius: 12,
-                  fit: BoxFit.contain,
-                ),
-              ),
-              12.horizontalSpace,
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppText(
-                      name,
-                      style: AppTextStyles.titleMedium(
-                        context,
-                      ).copyWith(fontWeight: FontWeight.w800, fontSize: 15.sp),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (options.isNotEmpty) ...[
-                      4.verticalSpace,
-                      AppText(
-                        options,
-                        style: AppTextStyles.bodySmall(
-                          context,
-                        ).copyWith(
-                          color: dark
-                              ? Colors.white.withValues(alpha: 0.65)
-                              : const Color(0xFF666666),
-                          fontSize: 11.sp,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+    );
+
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 200),
+      opacity: busy ? 0.65 : 1.0,
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(24).r,
+          border: Border.all(
+            color: dark
+                ? Colors.white.withValues(alpha: 0.08)
+                : colors.outlineVariant.withValues(alpha: 0.48),
+            width: 1.r,
           ),
-          12.verticalSpace,
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8.r,
-            runSpacing: 6.r,
-            children: [
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h).r,
-                decoration: BoxDecoration(
-                  color: dark ? const Color(0xFF141416) : Colors.white,
-                  borderRadius: BorderRadius.circular(14).r,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      blurRadius: 4.r,
-                      offset: Offset(0, 2.h),
-                    ),
-                  ],
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.34 : 0.06),
+              blurRadius: 18.r,
+              offset: Offset(0, 6.h),
+            ),
+          ],
+        ),
+        padding: EdgeInsets.all(13.r),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Seamless cutout-blended product stage (zero nested white boxes)
+                Container(
+                  width: 82.r,
+                  height: 82.r,
+                  decoration: BoxDecoration(
+                    color: stageBg,
+                    borderRadius: BorderRadius.circular(18).r,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: dark
+                      ? rawImage
+                      : ColorFiltered(
+                          colorFilter: const ColorFilter.mode(
+                            Color(0xFFFAF6F2),
+                            BlendMode.multiply,
+                          ),
+                          child: rawImage,
+                        ),
                 ),
-                child: AppText(
-                  price,
-                  style: AppTextStyles.labelMedium(context).copyWith(
-                    color: dark ? Colors.white : const Color(0xFF141416),
-                    fontWeight: FontWeight.w900,
+                13.horizontalSpace,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: AppText(
+                              name,
+                              style: AppTextStyles.titleMedium(context)
+                                  .copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15.5.sp,
+                                    height: 1.18,
+                                    letterSpacing: -0.2,
+                                  ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (onRemove != null) ...[
+                            6.horizontalSpace,
+                            AppBouncingTap(
+                              onTap: onRemove,
+                              pressedScale: 0.84,
+                              child: Tooltip(
+                                message: decreaseLabel,
+                                child: Container(
+                                  width: 30.r,
+                                  height: 30.r,
+                                  decoration: BoxDecoration(
+                                    color: colors.error.withValues(
+                                      alpha: dark ? 0.16 : 0.08,
+                                    ),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 16.r,
+                                    color: colors.error,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (optionChips.isNotEmpty) ...[
+                        7.verticalSpace,
+                        Wrap(
+                          spacing: 6.r,
+                          runSpacing: 5.r,
+                          children: [
+                            for (final chip in optionChips)
+                              Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 8.w,
+                                  vertical: 3.h,
+                                ).r,
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceContainerHighest
+                                      .withValues(alpha: dark ? 0.72 : 0.78),
+                                  borderRadius: BorderRadius.circular(10).r,
+                                ),
+                                child: AppText(
+                                  chip,
+                                  style: AppTextStyles.labelSmall(context)
+                                      .copyWith(
+                                        color: colors.onSurfaceVariant,
+                                        fontSize: 10.5.sp,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ),
-              AppStepperPill(
-                quantity: quantity,
-                compact: true,
-                onIncrease: onIncrease,
-                onDecrease: onDecrease,
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+            12.verticalSpace,
+            Divider(
+              height: 1,
+              color: colors.outlineVariant.withValues(alpha: dark ? 0.25 : 0.4),
+            ),
+            11.verticalSpace,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: ClipRect(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      transitionBuilder: (child, anim) => FadeTransition(
+                        opacity: anim,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.3),
+                            end: Offset.zero,
+                          ).animate(anim),
+                          child: child,
+                        ),
+                      ),
+                      child: AppText(
+                        price,
+                        key: ValueKey(price),
+                        style: AppTextStyles.titleMedium(context).copyWith(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16.sp,
+                          letterSpacing: -0.25,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ),
+                10.horizontalSpace,
+                AppStepperPill(
+                  quantity: quantity,
+                  compact: true,
+                  onIncrease: onIncrease,
+                  onDecrease: onDecrease,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

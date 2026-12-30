@@ -13,10 +13,12 @@ class TrackOrderArrivalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final formattedDate = DateFormat('MMMM d, yyyy').format(order.orderPlacedAt);
-    final estimatedTime = DateFormat('HH:mm').format(
-      order.orderPlacedAt.add(const Duration(minutes: 32)),
-    );
+    final formattedDate = DateFormat(
+      'MMMM d, yyyy',
+    ).format(order.orderPlacedAt);
+    final estimatedTime = DateFormat(
+      'HH:mm',
+    ).format(order.orderPlacedAt.add(const Duration(minutes: 32)));
 
     return Container(
       width: double.infinity,
@@ -42,10 +44,9 @@ class TrackOrderArrivalCard extends StatelessWidget {
         children: [
           AppText(
             'Delivery Confirmed',
-            style: AppTextStyles.titleMedium(context).copyWith(
-              fontWeight: FontWeight.w800,
-              fontSize: 16.sp,
-            ),
+            style: AppTextStyles.titleMedium(
+              context,
+            ).copyWith(fontWeight: FontWeight.w800, fontSize: 16.sp),
           ),
           4.verticalSpace,
           AppText(
@@ -89,4 +90,3 @@ class TrackOrderArrivalCard extends StatelessWidget {
     );
   }
 }
-

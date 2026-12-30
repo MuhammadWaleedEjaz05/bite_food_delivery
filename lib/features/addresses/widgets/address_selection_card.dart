@@ -113,4 +113,3 @@ class AddressSelectionCard extends StatelessWidget {
 
 // Backward-compatibility alias
 typedef BiteAddressSelectionCard = AddressSelectionCard;
-

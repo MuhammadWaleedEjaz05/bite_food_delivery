@@ -19,4 +19,3 @@ class CategoryCard extends StatelessWidget {
 
 // Backward-compatibility alias
 typedef BiteCategoryCard = CategoryCard;
-

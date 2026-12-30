@@ -1,78 +1,185 @@
+import 'package:bite_food_delivery/app/theme/app_hero_palette.dart';
 import 'package:bite_food_delivery/app/theme/app_text_styles.dart';
 import 'package:bite_food_delivery/core/extensions/responsive_extensions.dart';
-import 'package:bite_food_delivery/core/extensions/theme_extensions.dart';
+import 'package:bite_food_delivery/features/home/widgets/home_motion.dart';
 import 'package:bite_food_delivery/features/orders/models/order_model.dart';
 import 'package:bite_food_delivery/features/restaurants/bloc/restaurants_cubit.dart';
+import 'package:bite_food_delivery/features/restaurants/models/restaurants_model.dart';
+import 'package:bite_food_delivery/features/reviews/bloc/review_editor_cubit.dart';
+import 'package:bite_food_delivery/features/reviews/bloc/review_editor_state.dart';
+import 'package:bite_food_delivery/widgets/app_network_image.dart';
 import 'package:bite_food_delivery/widgets/app_text.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ReviewTargetSection extends StatelessWidget {
   final OrderModel order;
 
   const ReviewTargetSection({super.key, required this.order});
 
+  RestaurantModel? _findRestaurant(BuildContext context) {
+    try {
+      final state = context.watch<RestaurantsCubit>().state;
+      if (state is RestaurantsLoaded) {
+        for (final r in state.restaurants) {
+          if (r.id == order.restaurantId) return r;
+        }
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final restaurantName = context
-        .read<RestaurantsCubit>()
-        .getRestaurantNameById(order.restaurantId);
+    final restaurant = _findRestaurant(context);
+    final restaurantName =
+        restaurant?.name ??
+        context.read<RestaurantsCubit>().getRestaurantNameById(
+          order.restaurantId,
+        );
     final shortOrderId = order.orderId.length > 8
-        ? order.orderId.substring(0, 8)
-        : order.orderId;
+        ? order.orderId.substring(order.orderId.length - 8).toUpperCase()
+        : order.orderId.toUpperCase();
     final formattedDate = DateFormat(
       'dd MMM yyyy, hh:mm a',
     ).format(order.orderPlacedAt);
+    const amber = Color(0xFFD97706);
+    final hero = AppHeroPalette.of(context, accentOverride: amber);
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.35;
 
     return SliverPadding(
-      padding: context.contentInsets(bottom: 20),
+      padding: context.contentInsets(top: 10, bottom: 18),
       sliver: SliverToBoxAdapter(
-        child: Container(
-          padding: const EdgeInsets.all(16).r,
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(20).r,
-            border: Border.all(color: colors.outlineVariant, width: 1),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 48.r,
-                height: 48.r,
-                decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.restaurant_rounded,
-                  size: 24.r,
-                  color: colors.primary,
-                ),
-              ),
-              14.horizontalSpace,
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppText(
-                      restaurantName,
-                      style: AppTextStyles.titleMedium(context),
-                      maxLines: 1,
+        child: HomeHeroEntrance(
+          delayFraction: 0.0,
+          offsetY: 16,
+          child: AppHeroSurface(
+            radius: 26,
+            accentOverride: amber,
+            child: Padding(
+              padding: EdgeInsets.all(18.r),
+              child: Row(
+                children: [
+                  Container(
+                    width: 48.r,
+                    height: 48.r,
+                    decoration: BoxDecoration(
+                      color: hero.chipBg,
+                      borderRadius: BorderRadius.circular(15).r,
+                      border: Border.all(color: hero.chipBorder),
                     ),
-                    4.verticalSpace,
-                    AppText(
-                      '#$shortOrderId • $formattedDate',
-                      style: AppTextStyles.bodyMedium(
-                        context,
-                      ).copyWith(color: colors.onSurfaceVariant),
+                    clipBehavior: Clip.antiAlias,
+                    child: (restaurant?.logoUrl ?? '').trim().isNotEmpty
+                        ? AppNetworkImage(
+                            url: restaurant!.logoUrl,
+                            width: 48.r,
+                            height: 48.r,
+                            radius: 15,
+                            fit: BoxFit.cover,
+                            fallback: Icon(
+                              Icons.restaurant_rounded,
+                              size: 23.r,
+                              color: hero.chipFg,
+                            ),
+                          )
+                        : Icon(
+                            Icons.restaurant_rounded,
+                            size: 23.r,
+                            color: hero.chipFg,
+                          ),
+                  ),
+                  13.horizontalSpace,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 8.w,
+                            vertical: 2.5.h,
+                          ).r,
+                          decoration: BoxDecoration(
+                            color: hero.chipBg,
+                            borderRadius: BorderRadius.circular(10).r,
+                            border: Border.all(color: hero.chipBorder),
+                          ),
+                          child: AppText(
+                            'DELIVERED',
+                            style: AppTextStyles.labelSmall(context).copyWith(
+                              color: hero.chipFg,
+                              fontSize: 8.5.sp,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.7,
+                            ),
+                          ),
+                        ),
+                        5.verticalSpace,
+                        AppText(
+                          restaurantName,
+                          style: AppTextStyles.titleMedium(context).copyWith(
+                            color: hero.onHero,
+                            fontWeight: FontWeight.w900,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        2.verticalSpace,
+                        AppText(
+                          '#$shortOrderId · $formattedDate',
+                          style: AppTextStyles.labelSmall(
+                            context,
+                          ).copyWith(color: hero.onHeroMuted, fontSize: 10.sp),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!largeText) ...[
+                    8.horizontalSpace,
+                    BlocBuilder<ReviewEditorCubit, ReviewEditorState>(
+                      builder: (context, state) {
+                        final avg =
+                            (state.orderRating + state.restaurantRating) / 2;
+                        return Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 10.w,
+                            vertical: 7.h,
+                          ).r,
+                          decoration: BoxDecoration(
+                            color: hero.ctaBg,
+                            borderRadius: BorderRadius.circular(14).r,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.star_rounded,
+                                size: 16.r,
+                                color: hero.ctaFg,
+                              ),
+                              4.horizontalSpace,
+                              AppText(
+                                avg.toStringAsFixed(1),
+                                style: AppTextStyles.labelLarge(context)
+                                    .copyWith(
+                                      color: hero.ctaFg,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                   ],
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

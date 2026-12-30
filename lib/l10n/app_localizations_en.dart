@@ -278,7 +278,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get dontHaveAnAccount => 'Don\\\'t have an account? ';
+  String get dontHaveAnAccount => 'Don\'t have an account? ';
 
   @override
   String get signUp => 'Sign Up';
@@ -337,10 +337,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get getAllYourLovedFoodsInOnePlace =>
-      'Get all your loved foods in one once place,you just place the orer we do the rest';
+      'Get all your loved foods in one place. Just place the order and we do the rest.';
 
   @override
-  String get orderFromChoosenChef => 'Order from choosen chef';
+  String get orderFromChoosenChef => 'Order from chosen chefs';
 
   @override
   String get freeDeliveryOffers => 'Free delivery offers';

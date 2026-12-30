@@ -34,22 +34,28 @@ class _HomeCartButtonState extends State<HomeCartButton>
     AppFlyToCart.globalCartKey = _cartKey;
     _wobbleController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 400),
+      duration: const Duration(milliseconds: 420),
     );
     _wobbleAnimation = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.0, end: 1.28)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 1.24,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
         weight: 35,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 1.28, end: 0.9)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween<double>(
+          begin: 1.24,
+          end: 0.92,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 30,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.9, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeOutBack)),
+        tween: Tween<double>(
+          begin: 0.92,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
         weight: 35,
       ),
     ]).animate(_wobbleController);
@@ -73,88 +79,117 @@ class _HomeCartButtonState extends State<HomeCartButton>
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsetsDirectional.only(end: 16.r),
-    child: AppBouncingTap(
-      onTap: widget.onTap,
-      pressedScale: 0.9,
-      child: Semantics(
-        label: widget.label,
-        button: true,
-        child: AnimatedBuilder(
-          animation: _wobbleAnimation,
-          builder: (context, child) => Transform.scale(
-            scale: _wobbleAnimation.value,
-            child: child,
-          ),
-          child: Container(
-            key: _cartKey,
-            width: 42.r,
-            height: 42.r,
-            decoration: BoxDecoration(
-              color: context.appColors.surfaceContainerHighest.withValues(
-                alpha: 0.7,
-              ),
-              borderRadius: BorderRadius.circular(14).r,
-              border: Border.all(
-                color: context.appColors.outlineVariant.withValues(alpha: 0.35),
-                width: 1.r,
-              ),
-              boxShadow: widget.count > 0
-                  ? [
-                      BoxShadow(
-                        color: context.appColors.primary.withValues(alpha: 0.18),
-                        blurRadius: 10.r,
-                        offset: Offset(0, 3.h),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(
-                  Icons.shopping_bag_outlined,
-                  size: 20.r,
-                  color: context.appColors.onSurface,
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final hasItems = widget.count > 0;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(end: 20.r),
+      child: AppBouncingTap(
+        onTap: widget.onTap,
+        pressedScale: 0.9,
+        child: Semantics(
+          label: widget.label,
+          button: true,
+          child: AnimatedBuilder(
+            animation: _wobbleAnimation,
+            builder: (context, child) =>
+                Transform.scale(scale: _wobbleAnimation.value, child: child),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              key: _cartKey,
+              width: 44.r,
+              height: 44.r,
+              decoration: BoxDecoration(
+                color: hasItems
+                    ? context.appColors.primary
+                    : context.appColors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(15).r,
+                border: Border.all(
+                  color: hasItems
+                      ? context.appColors.primary
+                      : (dark
+                            ? Colors.white.withValues(alpha: 0.1)
+                            : context.appColors.outlineVariant.withValues(
+                                alpha: 0.55,
+                              )),
+                  width: 1.r,
                 ),
-                if (widget.count > 0)
-                  Positioned(
-                    top: 6.r,
-                    right: 6.r,
-                    child: AnimatedScale(
-                      scale: widget.count > 0 ? 1.0 : 0.0,
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOutBack,
-                      child: Container(
-                        padding: EdgeInsets.all(4.r),
-                        decoration: BoxDecoration(
-                          color: context.appColors.primary,
-                          shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: hasItems
+                        ? context.appColors.primary.withValues(alpha: 0.34)
+                        : Colors.black.withValues(alpha: dark ? 0.28 : 0.05),
+                    blurRadius: hasItems ? 14.r : 10.r,
+                    offset: Offset(0, 4.h),
+                  ),
+                ],
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  Icon(
+                    hasItems
+                        ? Icons.shopping_bag_rounded
+                        : Icons.shopping_bag_outlined,
+                    size: 20.r,
+                    color: hasItems
+                        ? Colors.white
+                        : context.appColors.onSurface,
+                  ),
+                  if (hasItems)
+                    PositionedDirectional(
+                      top: -4.r,
+                      end: -4.r,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 240),
+                        transitionBuilder: (child, anim) => ScaleTransition(
+                          scale: anim,
+                          child: FadeTransition(opacity: anim, child: child),
                         ),
-                        constraints: BoxConstraints(
-                          minWidth: 16.r,
-                          minHeight: 16.r,
-                        ),
-                        child: Center(
-                          child: AppText(
-                            '${widget.count}',
-                            style: AppTextStyles.labelSmall(context).copyWith(
-                              color: context.appColors.onPrimary,
-                              fontSize: 9.sp,
-                              height: 1.0,
-                              fontWeight: FontWeight.w800,
+                        child: Container(
+                          key: ValueKey(widget.count),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 5.r,
+                            vertical: 2.5.r,
+                          ),
+                          decoration: BoxDecoration(
+                            color: dark
+                                ? const Color(0xFFDFFF32)
+                                : const Color(0xFF141416),
+                            borderRadius: BorderRadius.circular(10).r,
+                            border: Border.all(
+                              color: context.appColors.surface,
+                              width: 1.5.r,
+                            ),
+                          ),
+                          constraints: BoxConstraints(
+                            minWidth: 18.r,
+                            minHeight: 18.r,
+                          ),
+                          child: Center(
+                            child: AppText(
+                              '${widget.count}',
+                              style: AppTextStyles.labelSmall(context).copyWith(
+                                color: dark
+                                    ? const Color(0xFF141416)
+                                    : Colors.white,
+                                fontSize: 9.5.sp,
+                                height: 1.0,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

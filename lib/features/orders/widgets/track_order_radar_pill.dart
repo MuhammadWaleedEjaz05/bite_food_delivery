@@ -115,10 +115,9 @@ class _TrackOrderRadarPillState extends State<TrackOrderRadarPill>
                   children: [
                     AppText(
                       widget.statusLabel,
-                      style: AppTextStyles.labelSmall(context).copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11.sp,
-                      ),
+                      style: AppTextStyles.labelSmall(
+                        context,
+                      ).copyWith(fontWeight: FontWeight.w800, fontSize: 11.sp),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -155,4 +154,3 @@ class _TrackOrderRadarPillState extends State<TrackOrderRadarPill>
     );
   }
 }
-

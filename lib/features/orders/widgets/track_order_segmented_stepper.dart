@@ -144,7 +144,9 @@ class _TrackOrderSegmentedStepperState extends State<TrackOrderSegmentedStepper>
                           width: 14.w,
                           height: 2.h,
                           decoration: BoxDecoration(
-                            color: AppPastelColors.neonLime.withValues(alpha: 0.6),
+                            color: AppPastelColors.neonLime.withValues(
+                              alpha: 0.6,
+                            ),
                             borderRadius: BorderRadius.circular(2).r,
                           ),
                         ),
@@ -153,7 +155,9 @@ class _TrackOrderSegmentedStepperState extends State<TrackOrderSegmentedStepper>
                           width: 22.w,
                           height: 2.5.h,
                           decoration: BoxDecoration(
-                            color: AppPastelColors.neonLime.withValues(alpha: 0.8),
+                            color: AppPastelColors.neonLime.withValues(
+                              alpha: 0.8,
+                            ),
                             borderRadius: BorderRadius.circular(2).r,
                           ),
                         ),
@@ -206,10 +210,11 @@ class _TrackOrderSegmentedStepperState extends State<TrackOrderSegmentedStepper>
                   borderRadius: BorderRadius.circular(10).r,
                   boxShadow: [
                     BoxShadow(
-                      color: (isCancelled
-                              ? const Color(0xFFFF5252)
-                              : AppPastelColors.neonLime)
-                          .withValues(alpha: 0.6),
+                      color:
+                          (isCancelled
+                                  ? const Color(0xFFFF5252)
+                                  : AppPastelColors.neonLime)
+                              .withValues(alpha: 0.6),
                       blurRadius: 6.r,
                     ),
                   ],

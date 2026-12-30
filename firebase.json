@@ -21,17 +21,5 @@
         }
       }
     }
-  },
-  "functions": [
-    {
-      "source": "functions",
-      "codebase": "checkout",
-      "ignore": [
-        "node_modules",
-        ".git",
-        "*.log",
-        ".env*"
-      ]
-    }
-  ]
+  }
 }

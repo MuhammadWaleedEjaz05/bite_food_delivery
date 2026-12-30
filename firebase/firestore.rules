@@ -3,16 +3,33 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function ownPrefix(id) {
+      return signedIn() && id.size() > request.auth.uid.size()
+        && id[0:request.auth.uid.size() + 1] == request.auth.uid + '_';
+    }
     function cart(cid) { return get(/databases/$(database)/documents/CartDB/$(cid)).data; }
     function cartAfter(cid) { return getAfter(/databases/$(database)/documents/CartDB/$(cid)).data; }
     function unlocked(data) { return data.get('checkoutQuoteId', null) == null; }
-    match /CheckoutQuotes/{id} { allow read, write: if false; }
+    // Client-side serverless checkout rules (no Cloud Functions).
+    // NOTE: Because clients write quotes and orders directly, prices and payment
+    // status cannot be cryptographically verified by Firestore rules alone.
+    match /CheckoutQuotes/{id} {
+      allow read: if (resource == null && ownPrefix(id))
+        || (resource != null && owner(resource.data.userId));
+      allow create: if owner(request.resource.data.userId) && ownPrefix(id);
+      allow update: if owner(resource.data.userId)
+        && request.resource.data.userId == resource.data.userId;
+      allow delete: if false;
+    }
     match /OrdersDB/{id} {
-      allow read: if owner(resource.data.userId);
-      allow write: if false;
+      allow read: if (resource == null && ownPrefix(id))
+        || (resource != null && owner(resource.data.userId));
+      allow create: if owner(request.resource.data.userId);
+      allow update, delete: if false;
       match /Items/{item} {
         allow read: if owner(get(/databases/$(database)/documents/OrdersDB/$(id)).data.userId);
-        allow write: if false;
+        allow create: if owner(getAfter(/databases/$(database)/documents/OrdersDB/$(id)).data.userId);
+        allow update, delete: if false;
       }
     }
     match /CartDB/{cid} {
@@ -20,9 +37,16 @@ service cloud.firestore {
       allow create: if owner(request.resource.data.userID)
         && request.resource.data.keys().hasOnly(['cartID', 'userID'])
         && request.resource.data.cartID == cid;
-      allow update: if owner(resource.data.userID) && unlocked(resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cartID'])
-        && request.resource.data.cartID == cid;
+      allow update: if owner(resource.data.userID)
+        && (
+          (unlocked(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cartID'])
+            && request.resource.data.cartID == cid)
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkoutQuoteId'])
+            && (request.resource.data.checkoutQuoteId == null
+              || (request.resource.data.checkoutQuoteId is string
+                && ownPrefix(request.resource.data.checkoutQuoteId))))
+        );
       allow delete: if owner(resource.data.userID) && unlocked(resource.data);
       match /Products/{line} {
         allow read: if owner(cart(cid).userID);
@@ -30,7 +54,10 @@ service cloud.firestore {
           && request.resource.data.quantity is int
           && request.resource.data.quantity >= 1 && request.resource.data.quantity <= 99
           && request.resource.data.productID is string;
-        allow delete: if owner(cart(cid).userID) && unlocked(cart(cid));
+        allow delete: if owner(cart(cid).userID)
+          && (unlocked(cart(cid))
+            || (existsAfter(/databases/$(database)/documents/CartDB/$(cid))
+              && unlocked(cartAfter(cid))));
       }
     }
     match /UsersDB/{uid}/addresses/{address} {

@@ -1,284 +1,260 @@
+import 'dart:math' as math;
+import 'package:bite_food_delivery/app/theme/app_hero_palette.dart';
 import 'package:bite_food_delivery/app/theme/app_text_styles.dart';
-import 'package:bite_food_delivery/core/extensions/theme_extensions.dart';
-import 'package:bite_food_delivery/core/utils/environment_utils.dart';
+import 'package:bite_food_delivery/features/home/widgets/home_motion.dart';
 import 'package:bite_food_delivery/widgets/app_text.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
 
-class SplashLogo extends StatefulWidget {
-  final Animation<double> opacityAnimation;
+class SplashLogo extends StatelessWidget {
+  final double entranceProgress;
+  final double ambientPhase;
 
-  const SplashLogo({super.key, required this.opacityAnimation});
-
-  @override
-  State<SplashLogo> createState() => _SplashLogoState();
-}
-
-class _SplashLogoState extends State<SplashLogo>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseController;
-  late final Animation<double> _pulseAnimation;
-  late final Animation<double> _rotateAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    );
-    if (!EnvironmentUtils.isTest) {
-      _pulseController.repeat(reverse: true);
-    }
-
-    _pulseAnimation = Tween<double>(begin: 0.96, end: 1.05).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOutSine),
-    );
-
-    _rotateAnimation = Tween<double>(begin: -0.04, end: 0.04).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOutSine),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
-  }
+  const SplashLogo({
+    super.key,
+    required this.entranceProgress,
+    required this.ambientPhase,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final hero = AppHeroPalette.of(context);
+    final phase = ambientPhase * math.pi * 2;
 
-    return Center(
-      child: FadeTransition(
-        opacity: widget.opacityAnimation,
-        child: AnimatedBuilder(
-          animation: _pulseController,
-          builder: (context, _) {
-            final pulse = _pulseAnimation.value;
-            final rotate = _rotateAnimation.value;
+    final pop = Curves.easeOutBack.transform(entranceProgress.clamp(0.0, 1.0));
+    final wordmarkT = Curves.easeOutCubic.transform(
+      ((entranceProgress - 0.18) / 0.62).clamp(0.0, 1.0),
+    );
+    final taglineT = Curves.easeOutCubic.transform(
+      ((entranceProgress - 0.38) / 0.62).clamp(0.0, 1.0),
+    );
+    final floatY = math.sin(phase * 2) * 4.0;
+    final orbitSize = 188.r;
 
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 1. Multi-layered Sizzling Hero Stage
-                Transform.scale(
-                  scale: pulse,
-                  child: Transform.rotate(
-                    angle: rotate,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      clipBehavior: Clip.none,
-                      children: [
-                        // Outer Radiant Neon Energy Shockwave
-                        Container(
-                          width: 170.r,
-                          height: 170.r,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                colors.primary.withValues(
-                                  alpha: dark ? 0.45 : 0.28,
-                                ),
-                                const Color(0xFFFF9100).withValues(
-                                  alpha: dark ? 0.20 : 0.12,
-                                ),
-                                colors.primary.withValues(alpha: 0.0),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        // Orbiting Flying Flavor Particle Pills (Top & Bottom)
-                        Positioned(
-                          top: -6.h,
-                          right: -10.w,
-                          child: const _FloatingIngredientBadge(
-                            icon: Icons.local_fire_department_rounded,
-                            color: Color(0xFFFF5722),
-                            label: 'FLAME',
-                          ),
-                        ),
-                        Positioned(
-                          bottom: -6.h,
-                          left: -12.w,
-                          child: const _FloatingIngredientBadge(
-                            icon: Icons.bolt_rounded,
-                            color: Color(0xFFFFB800),
-                            label: 'FRESH',
-                          ),
-                        ),
-
-                        // Center 3D Glassmorphic Emblem Disc
-                        Container(
-                          width: 116.r,
-                          height: 116.r,
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 24.w),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Opacity(
+            opacity: entranceProgress.clamp(0.0, 1.0),
+            child: Transform.scale(
+              scale: 0.72 + 0.28 * pop,
+              child: SizedBox(
+                width: orbitSize,
+                height: orbitSize,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CustomPaint(
+                      size: Size(orbitSize, orbitSize),
+                      painter: _SplashOrbitPainter(
+                        phase: phase,
+                        primaryColor: hero.orbitPrimary,
+                        secondaryColor: hero.orbitSecondary,
+                      ),
+                    ),
+                    Transform.translate(
+                      offset: Offset(0, floatY),
+                      child: HomeShimmerSweep(
+                        radius: 64,
+                        intensity: 0.36,
+                        child: Container(
+                          width: 108.r,
+                          height: 108.r,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: dark
-                                  ? [
-                                      colors.surfaceContainerHighest,
-                                      colors.surfaceContainerLow,
-                                    ]
-                                  : [
-                                      Colors.white,
-                                      const Color(0xFFFFF4EC),
-                                    ],
-                            ),
-                            border: Border.all(
-                              color: colors.primary.withValues(
-                                alpha: dark ? 0.5 : 0.35,
-                              ),
-                              width: 2.5.r,
+                              colors: hero.medallionGradient,
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: colors.primary.withValues(
-                                  alpha: dark ? 0.55 : 0.28,
-                                ),
-                                blurRadius: 36.r,
-                                spreadRadius: 4.r,
-                                offset: Offset(0, 10.h),
+                                color: Colors.black.withValues(alpha: 0.18),
+                                blurRadius: 24.r,
+                                offset: Offset(0, 8.h),
                               ),
                             ],
                           ),
                           child: Center(
                             child: SvgPicture.asset(
                               'assets/svgs/logo.svg',
-                              height: 64.r,
-                              width: 64.r,
+                              height: 56.r,
+                              width: 56.r,
                               colorFilter: ColorFilter.mode(
-                                colors.primary,
+                                hero.onMedallion,
                                 BlendMode.srcIn,
                               ),
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                28.verticalSpace,
-
-                // 2. High-Impact Futuristic Title
-                ShaderMask(
-                  shaderCallback: (bounds) => LinearGradient(
-                    colors: [
-                      colors.primary,
-                      const Color(0xFFFF6D3A),
-                      const Color(0xFFFFB800),
-                    ],
-                  ).createShader(bounds),
-                  child: AppText(
-                    'BITE',
-                    style: AppTextStyles.headlineLarge(context).copyWith(
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 8.0,
-                      fontSize: 38.sp,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-
-                8.verticalSpace,
-
-                // 3. Neon Capsule Tagline
-                Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 14.w,
-                    vertical: 5.h,
-                  ).r,
-                  decoration: BoxDecoration(
-                    color: colors.primary.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(24).r,
-                    border: Border.all(
-                      color: colors.primary.withValues(
-                        alpha: dark ? 0.35 : 0.25,
                       ),
-                      width: 1.r,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.restaurant_rounded,
-                        size: 13.r,
-                        color: colors.primary,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          22.verticalSpace,
+          Opacity(
+            opacity: wordmarkT,
+            child: Transform.translate(
+              offset: Offset(0, 14 * (1.0 - wordmarkT)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    AppText(
+                      'BITE',
+                      style: AppTextStyles.headlineLarge(context).copyWith(
+                        color: hero.onHero,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 42.sp,
+                        letterSpacing: 10.0,
+                        height: 1.0,
                       ),
-                      6.horizontalSpace,
-                      AppText(
-                        'FEAST UNLEASHED • FUTURE FOOD',
-                        style: AppTextStyles.labelSmall(context).copyWith(
-                          letterSpacing: 1.8,
-                          fontWeight: FontWeight.w800,
-                          color: colors.primary,
+                    ),
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 4.h),
+                      child: Container(
+                        width: 10.r,
+                        height: 10.r,
+                        decoration: BoxDecoration(
+                          color: hero.dotColor,
+                          shape: BoxShape.circle,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _FloatingIngredientBadge extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String label;
-
-  const _FloatingIngredientBadge({
-    required this.icon,
-    required this.color,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h).r,
-      decoration: BoxDecoration(
-        color: dark ? const Color(0xFF1F1A1B) : Colors.white,
-        borderRadius: BorderRadius.circular(16).r,
-        border: Border.all(color: color.withValues(alpha: 0.4), width: 1.r),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.3),
-            blurRadius: 10.r,
-            offset: Offset(0, 3.h),
+              ),
+            ),
           ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12.r, color: color),
-          4.horizontalSpace,
-          AppText(
-            label,
-            style: AppTextStyles.labelSmall(context).copyWith(
-              color: color,
-              fontWeight: FontWeight.w900,
-              fontSize: 10.sp,
+          12.verticalSpace,
+          Opacity(
+            opacity: taglineT,
+            child: Transform.translate(
+              offset: Offset(0, 10 * (1.0 - taglineT)),
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 6.h),
+                decoration: BoxDecoration(
+                  color: hero.chipBg,
+                  borderRadius: BorderRadius.circular(20).r,
+                  border: Border.all(color: hero.chipBorder),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.restaurant_rounded,
+                      size: 13.r,
+                      color: hero.chipFg,
+                    ),
+                    6.horizontalSpace,
+                    Flexible(
+                      child: AppText(
+                        'LOCAL FAVORITES • DELIVERED',
+                        style: AppTextStyles.labelSmall(context).copyWith(
+                          color: hero.chipFg,
+                          fontSize: 9.5.sp,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.4,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _SplashOrbitPainter extends CustomPainter {
+  const _SplashOrbitPainter({
+    required this.phase,
+    required this.primaryColor,
+    required this.secondaryColor,
+  });
+
+  final double phase;
+  final Color primaryColor;
+  final Color secondaryColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerR = size.width * 0.47;
+    final innerR = size.width * 0.37;
+
+    final outerPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..color = primaryColor;
+    const outerSegs = 16;
+    const outerStep = (math.pi * 2) / outerSegs;
+    for (var i = 0; i < outerSegs; i++) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: outerR),
+        phase + i * outerStep,
+        outerStep * 0.44,
+        false,
+        outerPaint,
+      );
+    }
+
+    final innerPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round
+      ..color = secondaryColor;
+    const innerSegs = 12;
+    const innerStep = (math.pi * 2) / innerSegs;
+    for (var i = 0; i < innerSegs; i++) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: innerR),
+        -phase * 1.4 + i * innerStep,
+        innerStep * 0.40,
+        false,
+        innerPaint,
+      );
+    }
+
+    final limeBead = Offset(
+      center.dx + math.cos(phase) * outerR,
+      center.dy + math.sin(phase) * outerR,
+    );
+    canvas.drawCircle(
+      limeBead,
+      4.0,
+      Paint()..color = primaryColor.withValues(alpha: 0.96),
+    );
+
+    final coralAngle = -phase * 1.4 + math.pi;
+    final coralBead = Offset(
+      center.dx + math.cos(coralAngle) * innerR,
+      center.dy + math.sin(coralAngle) * innerR,
+    );
+    canvas.drawCircle(
+      coralBead,
+      3.0,
+      Paint()..color = secondaryColor.withValues(alpha: 0.92),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SplashOrbitPainter oldDelegate) =>
+      oldDelegate.phase != phase ||
+      oldDelegate.primaryColor != primaryColor ||
+      oldDelegate.secondaryColor != secondaryColor;
 }

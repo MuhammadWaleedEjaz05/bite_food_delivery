@@ -25,76 +25,66 @@ class AppFoodCard extends StatelessWidget {
   final VoidCallback onTap;
   final Widget? favouriteButton;
 
+  Color _stageTint(bool dark) {
+    if (dark) return const Color(0xFF21212B);
+    return const Color(0xFFF6F2EE);
+  }
+
   Color _pastelBg(bool dark) {
     final hash = name.codeUnits.fold(0, (a, b) => a + b);
     if (dark) {
-      final darkPastels = [
-        const Color(0xFF1B271F), // Mint
-        const Color(0xFF192330), // Blue
-        const Color(0xFF292419), // Butter
-        const Color(0xFF2A1E1A), // Peach
+      const darkPastels = [
+        Color(0xFF1B2420),
+        Color(0xFF19212E),
+        Color(0xFF262218),
+        Color(0xFF261D1A),
       ];
       return darkPastels[hash % darkPastels.length];
-    } else {
-      final lightPastels = [
-        const Color(0xFFE9F6EE), // Pastel Mint Green
-        const Color(0xFFEBF3FE), // Pastel Powder Blue
-        const Color(0xFFFEF8E7), // Pastel Butter Yellow
-        const Color(0xFFFFEFEA), // Pastel Soft Peach
-      ];
-      return lightPastels[hash % lightPastels.length];
     }
-  }
-
-  Color _pastelBorder(bool dark) {
-    final hash = name.codeUnits.fold(0, (a, b) => a + b);
-    if (dark) {
-      final darkBorders = [
-        const Color(0xFF2E4535),
-        const Color(0xFF283B4E),
-        const Color(0xFF453D28),
-        const Color(0xFF442E28),
-      ];
-      return darkBorders[hash % darkBorders.length];
-    } else {
-      final lightBorders = [
-        const Color(0xFFC7EBD4),
-        const Color(0xFFCCE1FD),
-        const Color(0xFFF7E6B8),
-        const Color(0xFFFBD4C7),
-      ];
-      return lightBorders[hash % lightBorders.length];
-    }
+    const lightPastels = [
+      Color(0xFFEBF6EF),
+      Color(0xFFEDF3FE),
+      Color(0xFFFEF7E6),
+      Color(0xFFFFEFEA),
+    ];
+    return lightPastels[hash % lightPastels.length];
   }
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = _pastelBg(dark);
-    final border = _pastelBorder(dark);
+    final cardColor = compact
+        ? context.appColors.surfaceContainerLow
+        : _pastelBg(dark);
+    final stageColor = _stageTint(dark);
 
     return AppBouncingTap(
       onTap: onTap,
-      pressedScale: 0.96,
+      pressedScale: 0.965,
       child: Container(
         decoration: BoxDecoration(
-          color: bg,
+          color: cardColor,
           borderRadius: BorderRadius.circular(24).r,
-          border: Border.all(color: border, width: 1.r),
+          border: Border.all(
+            color: dark
+                ? Colors.white.withValues(alpha: 0.08)
+                : context.appColors.outlineVariant.withValues(alpha: 0.45),
+            width: 1.r,
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: dark ? 0.3 : 0.05),
-              blurRadius: 14.r,
-              offset: Offset(0, 5.h),
+              color: Colors.black.withValues(alpha: dark ? 0.34 : 0.06),
+              blurRadius: compact ? 18.r : 14.r,
+              offset: Offset(0, 6.h),
             ),
           ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: EdgeInsets.all(12.r),
+          padding: EdgeInsets.all(13.r),
           child: compact
               ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: _FoodCardCopy(
@@ -104,136 +94,67 @@ class AppFoodCard extends StatelessWidget {
                         available: available,
                         availabilityLabel: availabilityLabel,
                         compact: true,
+                        favouriteButton: favouriteButton,
                       ),
                     ),
-                    8.horizontalSpace,
-                    Stack(
-                      children: [
-                        Container(
-                          width: 76.r,
-                          height: 76.r,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(
-                              alpha: dark ? 0.08 : 0.65,
-                            ),
-                            borderRadius: BorderRadius.circular(18).r,
-                          ),
-                          child: Center(
-                            child: AppNetworkImage(
-                              url: imageUrl,
-                              width: 66.r,
-                              height: 66.r,
-                              radius: 14,
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        ),
-                        if (favouriteButton != null)
-                          Positioned(
-                            top: 4.r,
-                            right: 4.r,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.38),
-                                shape: BoxShape.circle,
-                              ),
-                              child: favouriteButton!,
-                            ),
-                          ),
-                      ],
+                    14.horizontalSpace,
+                    _FoodImageStage(
+                      url: imageUrl,
+                      size: 96.r,
+                      radius: 20,
+                      bgColor: stageColor,
+                      dark: dark,
+                      available: available,
                     ),
                   ],
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Floating Dish Stage
                     Stack(
-                      alignment: Alignment.center,
                       children: [
-                        // Subtle saucer plate shadow
-                        Positioned(
-                          bottom: 4.h,
-                          child: Container(
-                            width: 100.w,
-                            height: 20.h,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.all(
-                                Radius.elliptical(100.w, 20.h),
-                              ),
-                              color: Colors.black.withValues(
-                                alpha: dark ? 0.35 : 0.08,
-                              ),
-                            ),
-                          ),
-                        ),
-                        // Food Image
                         AspectRatio(
                           aspectRatio: 4 / 3,
-                          child: Center(
-                            child: AppNetworkImage(
-                              url: imageUrl,
-                              width: double.infinity,
-                              radius: 14,
-                              fit: BoxFit.contain,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: stageColor,
+                              borderRadius: BorderRadius.circular(18).r,
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: ColorFiltered(
+                              colorFilter: dark
+                                  ? const ColorFilter.mode(
+                                      Colors.transparent,
+                                      BlendMode.srcOver,
+                                    )
+                                  : ColorFilter.mode(
+                                      stageColor,
+                                      BlendMode.multiply,
+                                    ),
+                              child: AppNetworkImage(
+                                url: imageUrl,
+                                width: double.infinity,
+                                radius: 18,
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ),
                         ),
-                        // Top-Right Favorite Button
                         if (favouriteButton != null)
-                          Positioned(
-                            top: 4.r,
-                            right: 4.r,
+                          PositionedDirectional(
+                            top: 8.r,
+                            end: 8.r,
                             child: Container(
                               decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.32),
+                                color: Colors.black.withValues(alpha: 0.36),
                                 shape: BoxShape.circle,
                               ),
-                              child: favouriteButton!,
+                              child: IconTheme.merge(
+                                data: const IconThemeData(color: Colors.white),
+                                child: favouriteButton!,
+                              ),
                             ),
                           ),
-                        // Top-Left Rating Pill
-                        Positioned(
-                          top: 4.r,
-                          left: 4.r,
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 7.w,
-                              vertical: 3.h,
-                            ).r,
-                            decoration: BoxDecoration(
-                              color: dark
-                                  ? const Color(0xFF141416).withValues(alpha: 0.8)
-                                  : Colors.white.withValues(alpha: 0.9),
-                              borderRadius: BorderRadius.circular(12).r,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.08),
-                                  blurRadius: 4.r,
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.star_rounded,
-                                  size: 13.r,
-                                  color: const Color(0xFFFFB800),
-                                ),
-                                3.horizontalSpace,
-                                AppText(
-                                  '4.8',
-                                  style: AppTextStyles.labelSmall(context)
-                                      .copyWith(
-                                        fontSize: 9.sp,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                     12.verticalSpace,
@@ -253,6 +174,71 @@ class AppFoodCard extends StatelessWidget {
   }
 }
 
+class _FoodImageStage extends StatelessWidget {
+  const _FoodImageStage({
+    required this.url,
+    required this.size,
+    required this.radius,
+    required this.bgColor,
+    required this.dark,
+    required this.available,
+  });
+
+  final String url;
+  final double size;
+  final double radius;
+  final Color bgColor;
+  final bool dark;
+  final bool available;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = AppNetworkImage(
+      url: url,
+      width: size,
+      height: size,
+      radius: radius,
+      fit: BoxFit.cover,
+      fallback: ColoredBox(
+        color: bgColor,
+        child: Center(
+          child: Icon(
+            Icons.fastfood_rounded,
+            size: 30.r,
+            color: context.appColors.onSurfaceVariant.withValues(alpha: 0.42),
+          ),
+        ),
+      ),
+    );
+
+    // Blend pure-white product cutout backgrounds seamlessly into the warm
+    // light-mode stage without drawing a harsh inner box border.
+    final blended = dark
+        ? image
+        : ColorFiltered(
+            colorFilter: const ColorFilter.mode(
+              Color(0xFFFAF6F2),
+              BlendMode.multiply,
+            ),
+            child: image,
+          );
+
+    return Opacity(
+      opacity: available ? 1.0 : 0.52,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: dark ? bgColor : const Color(0xFFFAF6F2),
+          borderRadius: BorderRadius.circular(radius).r,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: blended,
+      ),
+    );
+  }
+}
+
 class _FoodCardCopy extends StatelessWidget {
   const _FoodCardCopy({
     required this.name,
@@ -261,106 +247,114 @@ class _FoodCardCopy extends StatelessWidget {
     required this.available,
     required this.availabilityLabel,
     required this.compact,
+    this.favouriteButton,
   });
 
   final String name, subtitle, price, availabilityLabel;
   final bool available, compact;
+  final Widget? favouriteButton;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = context.appColors;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         AppText(
           name,
           style: AppTextStyles.titleMedium(context).copyWith(
-            fontWeight: FontWeight.w900,
-            fontSize: 15.sp,
+            fontWeight: FontWeight.w800,
+            fontSize: 15.5.sp,
+            height: 1.18,
+            letterSpacing: -0.25,
           ),
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
-        4.verticalSpace,
-        AppText(
-          subtitle,
-          style: AppTextStyles.bodySmall(
-            context,
-          ).copyWith(
-            color: dark
-                ? Colors.white.withValues(alpha: 0.65)
-                : const Color(0xFF666666),
-            fontSize: 11.sp,
+        if (subtitle.trim().isNotEmpty) ...[
+          5.verticalSpace,
+          AppText(
+            subtitle.trim(),
+            style: AppTextStyles.bodySmall(context).copyWith(
+              color: colors.onSurfaceVariant,
+              fontSize: 12.sp,
+              height: 1.32,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
-          maxLines: compact ? 1 : 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        10.verticalSpace,
+        ],
+        11.verticalSpace,
         Wrap(
           spacing: 8.w,
           runSpacing: 6.h,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            // Price Pill
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h).r,
-              decoration: BoxDecoration(
-                color: dark ? const Color(0xFF141416) : Colors.white,
-                borderRadius: BorderRadius.circular(14).r,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 4.r,
-                    offset: Offset(0, 2.h),
-                  ),
-                ],
+            AppText(
+              price,
+              style: AppTextStyles.titleSmall(context).copyWith(
+                color: colors.onSurface,
+                fontWeight: FontWeight.w900,
+                fontSize: 14.5.sp,
+                letterSpacing: -0.2,
               ),
-              child: AppText(
-                price,
-                style: AppTextStyles.labelMedium(context).copyWith(
-                  color: dark ? Colors.white : const Color(0xFF141416),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12.sp,
-                ),
-              ),
+              maxLines: 1,
             ),
-            // Circular Quick Add Pill Button
             if (available)
               Container(
-                width: 28.r,
-                height: 28.r,
+                width: 30.r,
+                height: 30.r,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF141416),
+                  color: dark ? Colors.white : const Color(0xFF141416),
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 6.r,
-                      offset: Offset(0, 2.h),
+                      color: Colors.black.withValues(alpha: dark ? 0.35 : 0.18),
+                      blurRadius: 8.r,
+                      offset: Offset(0, 3.h),
                     ),
                   ],
                 ),
-                child: Center(
-                  child: Icon(
-                    Icons.add_rounded,
-                    color: Colors.white,
-                    size: 16.r,
-                  ),
+                child: Icon(
+                  Icons.add_rounded,
+                  color: dark ? const Color(0xFF141416) : Colors.white,
+                  size: 17.r,
                 ),
               )
             else
               Container(
-                padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h).r,
+                padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h).r,
                 decoration: BoxDecoration(
-                  color: context.appColors.error.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6).r,
+                  color: colors.error.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10).r,
                 ),
                 child: AppText(
                   availabilityLabel,
-                  style: AppTextStyles.labelSmall(
-                    context,
-                  ).copyWith(color: context.appColors.error),
+                  style: AppTextStyles.labelSmall(context).copyWith(
+                    color: colors.error,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10.sp,
+                  ),
+                ),
+              ),
+            if (compact && favouriteButton != null)
+              Container(
+                width: 32.r,
+                height: 32.r,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withValues(
+                    alpha: dark ? 0.75 : 0.65,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: FittedBox(
+                  child: IconTheme.merge(
+                    data: IconThemeData(color: colors.onSurfaceVariant),
+                    child: favouriteButton!,
+                  ),
                 ),
               ),
           ],

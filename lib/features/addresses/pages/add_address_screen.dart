@@ -5,11 +5,42 @@ import 'package:bite_food_delivery/features/addresses/sections/address_form_sect
 import 'package:bite_food_delivery/features/addresses/sections/address_label_section.dart';
 import 'package:bite_food_delivery/features/addresses/sections/address_map_section.dart';
 import 'package:bite_food_delivery/features/addresses/sections/address_save_section.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:bite_food_delivery/features/home/widgets/home_ambient_backdrop.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 
-class AddAddressScreen extends StatelessWidget {
+class AddAddressScreen extends StatefulWidget {
   const AddAddressScreen({super.key});
+
+  @override
+  State<AddAddressScreen> createState() => _AddAddressScreenState();
+}
+
+class _AddAddressScreenState extends State<AddAddressScreen> {
+  final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final next = _scrollController.offset.clamp(0.0, 500.0);
+    if ((next - _scrollOffset.value).abs() > 0.5) {
+      _scrollOffset.value = next;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _scrollOffset.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,22 +49,39 @@ class AddAddressScreen extends StatelessWidget {
         BlocProvider(create: (_) => MapLocationCubit()),
         BlocProvider(create: (_) => AddressEditorCubit()),
       ],
-      child: const Scaffold(
-        body: SafeArea(
-          child: CustomScrollView(
-            key: PageStorageKey('add_address'),
-            physics: BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
+      child: Scaffold(
+        extendBody: true,
+        body: Stack(
+          children: [
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: HomeAmbientBackdrop(scrollOffset: _scrollOffset),
             ),
-            slivers: [
-              AddressEditorHeaderSection(isUpdate: false),
-              AddressMapSection(),
-              AddressFormSection(isUpdate: false),
-              AddressLabelSection(),
-            ],
-          ),
+            SafeArea(
+              bottom: false,
+              child: CustomScrollView(
+                key: const PageStorageKey('add_address'),
+                controller: _scrollController,
+                physics: const BouncingScrollPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                slivers: [
+                  AddressEditorHeaderSection(
+                    isUpdate: false,
+                    scrollOffset: _scrollOffset,
+                  ),
+                  const AddressMapSection(),
+                  const AddressFormSection(isUpdate: false),
+                  const AddressLabelSection(),
+                  const SliverToBoxAdapter(child: SizedBox(height: 112)),
+                ],
+              ),
+            ),
+          ],
         ),
-        bottomNavigationBar: AddressSaveSection(isUpdate: false),
+        bottomNavigationBar: const AddressSaveSection(isUpdate: false),
       ),
     );
   }

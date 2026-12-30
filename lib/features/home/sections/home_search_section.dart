@@ -1,4 +1,5 @@
 import 'package:bite_food_delivery/core/extensions/responsive_extensions.dart';
+import 'package:bite_food_delivery/features/home/widgets/home_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:bite_food_delivery/features/home/widgets/home_search_button.dart';
@@ -8,11 +9,15 @@ class HomeSearchSection extends StatelessWidget {
   const HomeSearchSection({super.key});
   @override
   Widget build(BuildContext context) => SliverPadding(
-    padding: context.contentInsets(bottom: 12),
+    padding: context.contentInsets(bottom: 14),
     sliver: SliverToBoxAdapter(
-      child: HomeSearchButton(
-        label: AppLocalizations.of(context)!.searchForRestaurantsOrDishes,
-        onTap: () => context.go('/discover'),
+      child: HomeHeroEntrance(
+        delayFraction: 0.16,
+        offsetY: 16,
+        child: HomeSearchButton(
+          label: AppLocalizations.of(context)!.searchForRestaurantsOrDishes,
+          onTap: () => context.go('/discover'),
+        ),
       ),
     ),
   );

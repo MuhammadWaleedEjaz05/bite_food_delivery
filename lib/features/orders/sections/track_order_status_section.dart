@@ -31,9 +31,7 @@ class TrackOrderStatusSection extends StatelessWidget {
 
     return SliverPadding(
       padding: context.contentInsets(bottom: 16),
-      sliver: SliverToBoxAdapter(
-        child: TrackOrderArrivalCard(order: order),
-      ),
+      sliver: SliverToBoxAdapter(child: TrackOrderArrivalCard(order: order)),
     );
   }
 }

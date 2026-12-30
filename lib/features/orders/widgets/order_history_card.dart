@@ -1,16 +1,19 @@
-import 'package:bite_food_delivery/core/utils/environment_utils.dart';
 import 'package:bite_food_delivery/app/theme/app_text_styles.dart';
+import 'package:bite_food_delivery/app/theme/app_theme.dart';
 import 'package:bite_food_delivery/core/extensions/price_format.dart';
 import 'package:bite_food_delivery/core/extensions/theme_extensions.dart';
+import 'package:bite_food_delivery/features/home/widgets/home_motion.dart';
 import 'package:bite_food_delivery/features/orders/models/order_model.dart';
 import 'package:bite_food_delivery/features/restaurants/bloc/restaurants_cubit.dart';
+import 'package:bite_food_delivery/features/restaurants/models/restaurants_model.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:bite_food_delivery/widgets/app_bouncing_tap.dart';
+import 'package:bite_food_delivery/widgets/app_network_image.dart';
 import 'package:bite_food_delivery/widgets/app_text.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 
 class OrderHistoryCard extends StatelessWidget {
   final OrderModel order;
@@ -26,73 +29,86 @@ class OrderHistoryCard extends StatelessWidget {
     this.onReview,
   });
 
-  Color _statusColor(BuildContext context, OrderStatus status) {
-    final colors = context.appColors;
-    switch (status) {
-      case OrderStatus.received:
-      case OrderStatus.preparing:
-        return Colors.orange;
-      case OrderStatus.dispatched:
-        return colors.primary;
-      case OrderStatus.delivered:
-        return Colors.green;
-      case OrderStatus.cancelled:
-        return colors.error;
+  RestaurantModel? _findRestaurant(BuildContext context) {
+    try {
+      final state = context.watch<RestaurantsCubit>().state;
+      if (state is RestaurantsLoaded) {
+        for (final r in state.restaurants) {
+          if (r.id == order.restaurantId) return r;
+        }
+      }
+    } catch (_) {
+      return null;
     }
+    return null;
   }
 
-  String _statusLabel(BuildContext context, OrderStatus status) {
-    final t = AppLocalizations.of(context)!;
-    switch (status) {
-      case OrderStatus.received:
-        return t.orderReceived;
-      case OrderStatus.preparing:
-        return t.preparing;
-      case OrderStatus.dispatched:
-        return t.dispatched;
-      case OrderStatus.delivered:
-        return t.delivered;
-      case OrderStatus.cancelled:
-        return t.cancelled;
-    }
-  }
+  Color _statusColor(BuildContext context, OrderStatus status) =>
+      switch (status) {
+        OrderStatus.received ||
+        OrderStatus.preparing => const Color(0xFFE68A00),
+        OrderStatus.dispatched => context.appColors.primary,
+        OrderStatus.delivered => const Color(0xFF00A854),
+        OrderStatus.cancelled => context.appColors.error,
+      };
+
+  String _statusLabel(AppLocalizations t, OrderStatus status) =>
+      switch (status) {
+        OrderStatus.received => t.orderReceived,
+        OrderStatus.preparing => t.preparing,
+        OrderStatus.dispatched => t.dispatched,
+        OrderStatus.delivered => t.delivered,
+        OrderStatus.cancelled => t.cancelled,
+      };
+
+  double _progressFor(OrderStatus status) => switch (status) {
+    OrderStatus.received => 0.22,
+    OrderStatus.preparing => 0.56,
+    OrderStatus.dispatched => 0.86,
+    OrderStatus.delivered => 1.0,
+    OrderStatus.cancelled => 0.0,
+  };
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final t = AppLocalizations.of(context)!;
-    final restaurantName = context
-        .read<RestaurantsCubit>()
-        .getRestaurantNameById(order.restaurantId);
+    final restaurant = _findRestaurant(context);
+    final restaurantName =
+        restaurant?.name ??
+        context.read<RestaurantsCubit>().getRestaurantNameById(
+          order.restaurantId,
+        );
     final statusColor = _statusColor(context, order.orderStatus);
     final isOngoing =
         order.orderStatus != OrderStatus.delivered &&
         order.orderStatus != OrderStatus.cancelled;
-
+    final shortId = order.orderId.length > 8
+        ? order.orderId.substring(order.orderId.length - 8).toUpperCase()
+        : order.orderId.toUpperCase();
     final formattedDate = DateFormat(
       'dd MMM yyyy, hh:mm a',
     ).format(order.orderPlacedAt);
-
-    // Pastel card tint inspired by modern food templates
-    final pastelBg = dark
-        ? (isOngoing ? const Color(0xFF1B281E) : const Color(0xFF1A222C))
-        : (isOngoing ? const Color(0xFFDCEFD9) : const Color(0xFFE2EDF8));
-
-    final pastelBorder = dark
-        ? (isOngoing ? const Color(0xFF2E4634) : const Color(0xFF283B4C))
-        : (isOngoing ? const Color(0xFFBFDEBB) : const Color(0xFFC7DEEF));
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.35;
 
     return Container(
       decoration: BoxDecoration(
-        color: pastelBg,
+        color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(24).r,
-        border: Border.all(color: pastelBorder, width: 1.r),
+        border: Border.all(
+          color: isOngoing
+              ? statusColor.withValues(alpha: dark ? 0.34 : 0.26)
+              : (dark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : colors.outlineVariant.withValues(alpha: 0.5)),
+          width: isOngoing ? 1.2 : 1.0,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.25 : 0.04),
-            blurRadius: 14.r,
-            offset: Offset(0, 4.h),
+            color: Colors.black.withValues(alpha: dark ? 0.28 : 0.045),
+            blurRadius: 16.r,
+            offset: Offset(0, 6.h),
           ),
         ],
       ),
@@ -100,87 +116,143 @@ class OrderHistoryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top Row: Restaurant icon & name on left, price pill on right
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8.r,
-            runSpacing: 8.r,
+          // Header: Restaurant thumbnail + name + order ID, price pinned right
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 0.58.sw),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+              Container(
+                width: 44.r,
+                height: 44.r,
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: dark ? 0.20 : 0.12),
+                  borderRadius: BorderRadius.circular(14).r,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: (restaurant?.logoUrl ?? '').trim().isNotEmpty
+                    ? AppNetworkImage(
+                        url: restaurant!.logoUrl,
+                        width: 44.r,
+                        height: 44.r,
+                        radius: 14,
+                        fit: BoxFit.cover,
+                        fallback: Icon(
+                          Icons.storefront_rounded,
+                          size: 21.r,
+                          color: statusColor,
+                        ),
+                      )
+                    : Icon(
+                        Icons.storefront_rounded,
+                        size: 21.r,
+                        color: statusColor,
+                      ),
+              ),
+              12.horizontalSpace,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: EdgeInsets.all(5.r),
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.fastfood_rounded,
-                        size: 15.r,
-                        color: colors.primary,
-                      ),
+                    AppText(
+                      restaurantName,
+                      style: AppTextStyles.titleMedium(
+                        context,
+                      ).copyWith(fontWeight: FontWeight.w900),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    8.horizontalSpace,
-                    Flexible(
-                      child: AppText(
-                        restaurantName,
-                        style: AppTextStyles.titleMedium(
-                          context,
-                        ).copyWith(fontWeight: FontWeight.w800),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                    2.verticalSpace,
+                    AppText(
+                      'ORDER #$shortId',
+                      style: AppTextStyles.labelSmall(context).copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 9.5.sp,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
                       ),
                     ),
                   ],
                 ),
               ),
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 10.w,
-                  vertical: 4.h,
-                ).r,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16).r,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      blurRadius: 4.r,
+              if (!largeText) ...[
+                8.horizontalSpace,
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 11.w,
+                    vertical: 6.h,
+                  ).r,
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest.withValues(
+                      alpha: dark ? 0.55 : 0.72,
                     ),
-                  ],
-                ),
-                child: AppText(
-                  context.priceLabel(order.totalPrice),
-                  style: AppTextStyles.labelMedium(context).copyWith(
-                    color: const Color(0xFF141416),
-                    fontWeight: FontWeight.w800,
+                    borderRadius: BorderRadius.circular(14).r,
+                  ),
+                  child: AppText(
+                    context.priceLabel(order.totalPrice),
+                    style: AppTextStyles.labelMedium(
+                      context,
+                    ).copyWith(fontWeight: FontWeight.w900),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
-          10.verticalSpace,
-          // Status and date line
+          if (largeText) ...[
+            8.verticalSpace,
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h).r,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest.withValues(
+                  alpha: dark ? 0.55 : 0.72,
+                ),
+                borderRadius: BorderRadius.circular(12).r,
+              ),
+              child: AppText(
+                context.priceLabel(order.totalPrice),
+                style: AppTextStyles.labelMedium(
+                  context,
+                ).copyWith(fontWeight: FontWeight.w900),
+              ),
+            ),
+          ],
+
+          // Subtle status progress bar for ongoing orders
+          if (isOngoing) ...[
+            14.verticalSpace,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6).r,
+              child: Container(
+                height: 6.h,
+                width: double.infinity,
+                color: statusColor.withValues(alpha: dark ? 0.18 : 0.12),
+                alignment: AlignmentDirectional.centerStart,
+                child: AnimatedFractionallySizedBox(
+                  duration: const Duration(milliseconds: 380),
+                  curve: Curves.easeOutCubic,
+                  widthFactor: _progressFor(order.orderStatus),
+                  child: ColoredBox(
+                    color: statusColor,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ],
+
+          12.verticalSpace,
+          // Honest status, payment method & timestamp chips
           Wrap(
-            alignment: WrapAlignment.spaceBetween,
+            spacing: 8.w,
+            runSpacing: 6.h,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8.r,
-            runSpacing: 6.r,
             children: [
               Container(
-                constraints: BoxConstraints(maxWidth: 0.65.sw),
-                padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h).r,
+                padding: EdgeInsets.symmetric(
+                  horizontal: 8.w,
+                  vertical: 3.5.h,
+                ).r,
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
+                  color: statusColor.withValues(alpha: dark ? 0.22 : 0.12),
                   borderRadius: BorderRadius.circular(10).r,
-                  border: Border.all(
-                    color: statusColor.withValues(alpha: 0.3),
-                    width: 1.r,
-                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -191,224 +263,169 @@ class OrderHistoryCard extends StatelessWidget {
                     ],
                     Flexible(
                       child: AppText(
-                        _statusLabel(context, order.orderStatus),
-                        style: AppTextStyles.labelSmall(context).copyWith(
-                          color: statusColor,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        _statusLabel(t, order.orderStatus),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.labelSmall(context).copyWith(
+                          color: statusColor,
+                          fontSize: 10.sp,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              AppText(
-                formattedDate,
-                style: AppTextStyles.bodySmall(context).copyWith(
-                  color: colors.onSurfaceVariant.withValues(alpha: 0.8),
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 8.w,
+                  vertical: 3.5.h,
+                ).r,
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withValues(
+                    alpha: dark ? 0.45 : 0.65,
+                  ),
+                  borderRadius: BorderRadius.circular(10).r,
+                ),
+                child: AppText(
+                  order.isPaid ? 'Paid Online' : 'Cash on Delivery',
+                  style: AppTextStyles.labelSmall(context).copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 10.sp,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
           ),
-          12.verticalSpace,
-          // Courier info card snippet (matching template Screen 3)
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h).r,
-            decoration: BoxDecoration(
-              color: dark ? const Color(0xFF22222A) : Colors.white,
-              borderRadius: BorderRadius.circular(16).r,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 6.r,
-                  offset: Offset(0, 2.h),
-                ),
-              ],
+          8.verticalSpace,
+          AppText(
+            formattedDate,
+            style: AppTextStyles.bodySmall(context).copyWith(
+              color: colors.onSurfaceVariant.withValues(alpha: 0.85),
+              fontSize: 10.5.sp,
             ),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8.r,
-              runSpacing: 6.r,
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: 0.6.sw),
+          ),
+
+          14.verticalSpace,
+          Container(
+            height: 1,
+            color: colors.outlineVariant.withValues(alpha: dark ? 0.22 : 0.35),
+          ),
+          12.verticalSpace,
+
+          // Clean action row (no duplicate price!)
+          if (isOngoing && onTrack != null)
+            AppBouncingTap(
+              onTap: onTrack,
+              pressedScale: 0.96,
+              child: HomeShimmerSweep(
+                radius: 22,
+                intensity: 0.30,
+                child: Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(vertical: 11.h).r,
+                  decoration: BoxDecoration(
+                    color: dark
+                        ? AppPastelColors.neonLime
+                        : const Color(0xFF141416),
+                    borderRadius: BorderRadius.circular(22).r,
+                  ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(
-                        width: 28.r,
-                        height: 28.r,
-                        decoration: BoxDecoration(
-                          color: colors.primary.withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.delivery_dining_rounded,
-                          size: 16.r,
-                          color: colors.primary,
+                      Flexible(
+                        child: AppText(
+                          t.trackOrder,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.labelLarge(context).copyWith(
+                            color: dark
+                                ? const Color(0xFF141416)
+                                : Colors.white,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
-                      8.horizontalSpace,
-                      Flexible(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AppText(
-                              isOngoing
-                                  ? 'Courier Assigned'
-                                  : 'Delivered by Bite',
-                              style: AppTextStyles.labelMedium(
-                                context,
-                              ).copyWith(fontWeight: FontWeight.bold),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            AppText(
-                              order.isPaid
-                                  ? 'Prepaid Online'
-                                  : 'Cash on Delivery',
-                              style: AppTextStyles.bodySmall(context).copyWith(
-                                color: colors.onSurfaceVariant,
-                                fontSize: 10.sp,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
+                      6.horizontalSpace,
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16.r,
+                        color: dark ? const Color(0xFF141416) : Colors.white,
                       ),
                     ],
                   ),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(5.r),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerHighest.withValues(
-                          alpha: 0.6,
+              ),
+            )
+          else
+            Row(
+              children: [
+                if (!isOngoing && onReorder != null)
+                  Expanded(
+                    child: AppBouncingTap(
+                      onTap: onReorder,
+                      pressedScale: 0.96,
+                      child: Container(
+                        padding: EdgeInsets.symmetric(vertical: 11.h).r,
+                        decoration: BoxDecoration(
+                          color: dark
+                              ? AppPastelColors.neonLime
+                              : const Color(0xFF141416),
+                          borderRadius: BorderRadius.circular(22).r,
                         ),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.chat_bubble_outline_rounded,
-                        size: 13.r,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    6.horizontalSpace,
-                    Container(
-                      padding: EdgeInsets.all(5.r),
-                      decoration: BoxDecoration(
-                        color: colors.primary.withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.phone_rounded,
-                        size: 13.r,
-                        color: colors.primary,
+                        child: Center(
+                          child: AppText(
+                            t.reorder,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.labelLarge(context).copyWith(
+                              color: dark
+                                  ? const Color(0xFF141416)
+                                  : Colors.white,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                if (!isOngoing && onReorder != null && onReview != null)
+                  10.horizontalSpace,
+                if (!isOngoing && onReview != null)
+                  Expanded(
+                    child: AppBouncingTap(
+                      onTap: onReview,
+                      pressedScale: 0.96,
+                      child: Container(
+                        padding: EdgeInsets.symmetric(vertical: 11.h).r,
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHighest.withValues(
+                            alpha: dark ? 0.5 : 0.7,
+                          ),
+                          borderRadius: BorderRadius.circular(22).r,
+                          border: Border.all(
+                            color: colors.outlineVariant.withValues(
+                              alpha: dark ? 0.35 : 0.55,
+                            ),
+                          ),
+                        ),
+                        child: Center(
+                          child: AppText(
+                            t.review,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.labelLarge(context).copyWith(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
-          ),
-          12.verticalSpace,
-          // Action Buttons row
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            runAlignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8.r,
-            runSpacing: 8.r,
-            children: [
-              AppText(
-                '${t.totalPrice}: ${context.priceLabel(order.totalPrice)}',
-                style: AppTextStyles.labelMedium(context).copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: colors.onSurface,
-                ),
-              ),
-              Wrap(
-                spacing: 8.r,
-                runSpacing: 8.r,
-                children: [
-                  if (isOngoing && onTrack != null)
-                    AppBouncingTap(
-                      onTap: onTrack,
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 14.w,
-                          vertical: 7.h,
-                        ).r,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF141416),
-                          borderRadius: BorderRadius.circular(14).r,
-                        ),
-                        child: AppText(
-                          t.trackOrder,
-                          style: AppTextStyles.labelMedium(context).copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (!isOngoing && onReorder != null)
-                    AppBouncingTap(
-                      onTap: onReorder,
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 14.w,
-                          vertical: 7.h,
-                        ).r,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF141416),
-                          borderRadius: BorderRadius.circular(14).r,
-                        ),
-                        child: AppText(
-                          t.reorder,
-                          style: AppTextStyles.labelMedium(context).copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (!isOngoing && onReview != null)
-                    AppBouncingTap(
-                      onTap: onReview,
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 12.w,
-                          vertical: 7.h,
-                        ).r,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14).r,
-                          border: Border.all(
-                            color: colors.outlineVariant.withValues(alpha: 0.5),
-                            width: 1.r,
-                          ),
-                        ),
-                        child: AppText(
-                          t.review,
-                          style: AppTextStyles.labelMedium(context).copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: colors.onSurface,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
         ],
       ),
     );
@@ -426,16 +443,29 @@ class _PulsingStatusDot extends StatefulWidget {
 class _PulsingStatusDotState extends State<_PulsingStatusDot>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  bool _running = false;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1000),
+      duration: const Duration(milliseconds: 1100),
     );
-    if (!EnvironmentUtils.isTest) {
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final run = shouldRunContinuousMotion(context);
+    if (run && !_running) {
+      _running = true;
       _controller.repeat(reverse: true);
+    } else if (!run && _running) {
+      _running = false;
+      _controller
+        ..stop()
+        ..value = 1.0;
     }
   }
 
@@ -450,8 +480,8 @@ class _PulsingStatusDotState extends State<_PulsingStatusDot>
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        final scale = 0.8 + (_controller.value * 0.4);
-        final opacity = 0.5 + (_controller.value * 0.5);
+        final scale = 0.8 + (_controller.value * 0.35);
+        final opacity = 0.55 + (_controller.value * 0.45);
         return Transform.scale(
           scale: scale,
           child: Container(
@@ -462,7 +492,7 @@ class _PulsingStatusDotState extends State<_PulsingStatusDot>
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: widget.color.withValues(alpha: 0.5 * opacity),
+                  color: widget.color.withValues(alpha: 0.45 * opacity),
                   blurRadius: 4.r,
                 ),
               ],

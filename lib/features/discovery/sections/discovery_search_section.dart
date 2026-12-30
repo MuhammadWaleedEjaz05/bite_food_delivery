@@ -1,3 +1,4 @@
+import 'package:bite_food_delivery/features/home/widgets/home_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bite_food_delivery/features/discovery/bloc/discovery_cubit.dart';
@@ -9,20 +10,24 @@ class DiscoverySearchSection extends StatelessWidget {
   const DiscoverySearchSection({super.key});
   @override
   Widget build(BuildContext context) => SliverPadding(
-    padding: context.contentInsets(),
+    padding: context.contentInsets(top: 6, bottom: 12),
     sliver: SliverToBoxAdapter(
-      child: BlocBuilder<DiscoveryCubit, DiscoveryState>(
-        builder: (context, state) {
-          final cubit = context.read<DiscoveryCubit>();
-          final text = AppLocalizations.of(context)!;
-          return AppSearchField(
-            value: state.query,
-            hint: text.searchForRestaurantsOrDishes,
-            clearLabel: text.clearAll,
-            onChanged: cubit.query,
-            onSubmitted: cubit.submit,
-          );
-        },
+      child: HomeHeroEntrance(
+        delayFraction: 0.05,
+        offsetY: 16,
+        child: BlocBuilder<DiscoveryCubit, DiscoveryState>(
+          builder: (context, state) {
+            final cubit = context.read<DiscoveryCubit>();
+            final text = AppLocalizations.of(context)!;
+            return AppSearchField(
+              value: state.query,
+              hint: text.searchForRestaurantsOrDishes,
+              clearLabel: text.clearAll,
+              onChanged: cubit.query,
+              onSubmitted: cubit.submit,
+            );
+          },
+        ),
       ),
     ),
   );

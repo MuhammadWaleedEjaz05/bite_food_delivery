@@ -23,6 +23,7 @@ import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:bite_food_delivery/widgets/app_primary_button.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,6 +63,7 @@ late SharedPreferences testPrefs;
 Widget buildAuthHarness({
   required Widget child,
   ThemeData? theme,
+  ThemeData Function()? themeBuilder,
   Locale locale = const Locale('en'),
   TextScaler textScaler = const TextScaler.linear(1.0),
   Size size = const Size(390, 844),
@@ -92,7 +94,7 @@ Widget buildAuthHarness({
         ),
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: theme ?? AppTheme.lightTheme(),
+          theme: themeBuilder?.call() ?? theme ?? AppTheme.lightTheme(),
           locale: locale,
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -158,26 +160,114 @@ void main() {
 
       expect(find.byType(SplashScreen), findsOneWidget);
       expect(find.byType(SplashLogo), findsOneWidget);
+      expect(find.text('BITE'), findsOneWidget);
     });
 
-    testWidgets('capture onboarding light and dark previews', (tester) async {
-      await tester.pumpWidget(
-        buildAuthHarness(
-          theme: AppTheme.lightTheme(),
-          child: const RepaintBoundary(child: OnboardingScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await capturePng(tester, 'docs/previews/onboarding-light.png');
+    testWidgets(
+      'SplashScreen handles narrow 320px with 200% text scale and captures preview',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        buildAuthHarness(
-          theme: AppTheme.darkTheme(),
-          child: const RepaintBoundary(child: OnboardingScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await capturePng(tester, 'docs/previews/onboarding-dark.png');
+        await tester.pumpWidget(
+          buildAuthHarness(
+            themeBuilder: () => AppTheme.darkTheme(),
+            size: const Size(320, 640),
+            textScaler: const TextScaler.linear(2.0),
+            child: const SplashScreen(),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        tester.view.physicalSize = const Size(390, 844);
+        await (FontLoader(
+          'Sen',
+        )..addFont(rootBundle.load('assets/fonts/Sen.ttf'))).load();
+        await (FontLoader(
+          'MaterialIcons',
+        )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+
+        await tester.pumpWidget(
+          buildAuthHarness(
+            themeBuilder: () => AppTheme.darkTheme(),
+            child: const RepaintBoundary(child: SplashScreen()),
+          ),
+        );
+        await tester.pump();
+        await capturePng(tester, 'docs/previews/splash-preview.png');
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'OnboardingScreen handles narrow 320px with 200% text scale in en, ar, ur, de',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        for (final locale in [
+          const Locale('en'),
+          const Locale('ar'),
+          const Locale('ur'),
+          const Locale('de'),
+        ]) {
+          await tester.pumpWidget(
+            buildAuthHarness(
+              themeBuilder: () => AppTheme.lightTheme(),
+              size: const Size(320, 640),
+              textScaler: const TextScaler.linear(2.0),
+              locale: locale,
+              child: OnboardingScreen(key: ValueKey('onboarding_$locale')),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets('capture onboarding light and dark previews', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await (FontLoader(
+        'Sen',
+      )..addFont(rootBundle.load('assets/fonts/Sen.ttf'))).load();
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+
+      for (final entry in [
+        ('light', () => AppTheme.lightTheme()),
+        ('dark', () => AppTheme.darkTheme()),
+      ]) {
+        await tester.pumpWidget(
+          buildAuthHarness(
+            themeBuilder: entry.$2,
+            child: RepaintBoundary(
+              key: ValueKey('onboarding_preview_${entry.$1}'),
+              child: OnboardingScreen(
+                key: ValueKey('onboarding_screen_${entry.$1}'),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await capturePng(tester, 'docs/previews/onboarding-${entry.$1}.png');
+
+        if (entry.$1 == 'light') {
+          await tester.tap(find.widgetWithText(AppPrimaryButton, 'Next'));
+          await tester.pumpAndSettle();
+          await capturePng(tester, 'docs/previews/onboarding-slide2-light.png');
+        }
+      }
     });
   });
 
@@ -245,12 +335,38 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(find.byType(AuthTextField), findsNWidgets(2));
       expect(find.text('Log In'), findsWidgets);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -350));
+      await tester.pumpAndSettle();
       expect(find.text('Remember email'), findsOneWidget);
       expect(find.text('Forgot Password'), findsOneWidget);
 
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -250));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -350));
       await tester.pumpAndSettle();
       expect(find.byType(AuthSocialButton), findsOneWidget);
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text("Don't have an account?"), findsOneWidget);
+    });
+
+    testWidgets('LoginScreen shows validation errors and remembers email', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(buildAuthHarness(child: const LoginScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Remember email'));
+      await tester.pumpAndSettle();
+      expect(find.text('Email saved'), findsOneWidget);
+
+      await tester.tap(find.byType(AppPrimaryButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Please enter your email'), findsOneWidget);
+      expect(find.text('Please enter your password'), findsOneWidget);
     });
 
     testWidgets('SignupScreen renders fields and registers new user', (
@@ -268,6 +384,125 @@ void main() {
       expect(find.text('Sign Up'), findsWidgets);
     });
 
+    testWidgets(
+      'SignupScreen updates completion meter, strength bar, and match pill',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          buildAuthHarness(
+            themeBuilder: () => AppTheme.lightTheme(),
+            child: const SignupScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('0/5'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const ValueKey('auth_field_Full Name')),
+          'Alex Mercer',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('auth_field_Email')),
+          'alex@bite.com',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('auth_field_Phone Number')),
+          '+1234567890',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('3/5'), findsOneWidget);
+        expect(find.text('3/3'), findsOneWidget);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -350));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const ValueKey('auth_field_Password')),
+          'StrongP@ss1',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('auth_field_Confirm Password')),
+          'StrongP@ss1',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Strong'), findsOneWidget);
+        expect(find.text('Match'), findsOneWidget);
+
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+        await tester.pumpAndSettle();
+        expect(find.text('5/5 READY'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'SignupScreen handles narrow 320px with 200% text scale in en, ar, ur, de',
+      (tester) async {
+        for (final locale in [
+          const Locale('en'),
+          const Locale('ar'),
+          const Locale('ur'),
+          const Locale('de'),
+        ]) {
+          await tester.pumpWidget(
+            buildAuthHarness(
+              size: const Size(320, 640),
+              textScaler: const TextScaler.linear(2.0),
+              locale: locale,
+              child: const SignupScreen(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets('capture signup light and dark previews', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await (FontLoader(
+        'Sen',
+      )..addFont(rootBundle.load('assets/fonts/Sen.ttf'))).load();
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+
+      for (final entry in [
+        ('light', () => AppTheme.lightTheme()),
+        ('dark', () => AppTheme.darkTheme()),
+      ]) {
+        await tester.pumpWidget(
+          buildAuthHarness(
+            themeBuilder: entry.$2,
+            child: RepaintBoundary(
+              key: ValueKey('signup_preview_${entry.$1}'),
+              child: const _PushedScreenPreview(child: SignupScreen()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await capturePng(tester, 'docs/previews/signup-${entry.$1}.png');
+
+        if (entry.$1 == 'light') {
+          await tester.drag(
+            find.byType(CustomScrollView),
+            const Offset(0, -500),
+          );
+          await tester.pumpAndSettle();
+          await capturePng(tester, 'docs/previews/signup-bottom-light.png');
+        }
+      }
+    });
+
     testWidgets('ForgotPasswordScreen renders input and action button', (
       tester,
     ) async {
@@ -279,9 +514,98 @@ void main() {
       expect(find.byType(ForgotPasswordScreen), findsOneWidget);
       expect(find.byType(AuthTextField), findsOneWidget);
 
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -200));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -250));
       await tester.pumpAndSettle();
       expect(find.text('Send Reset Link'), findsOneWidget);
+      expect(find.text('HOW IT WORKS'), findsOneWidget);
+    });
+
+    testWidgets(
+      'ForgotPasswordScreen validates email and shows valid format pill',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          buildAuthHarness(
+            themeBuilder: () => AppTheme.lightTheme(),
+            child: const ForgotPasswordScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byType(AppPrimaryButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Please enter your email'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const ValueKey('auth_field_Email')),
+          'reset@bite.com',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Valid format'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ForgotPasswordScreen handles narrow 320px with 200% text scale in en, ar, ur, de',
+      (tester) async {
+        for (final locale in [
+          const Locale('en'),
+          const Locale('ar'),
+          const Locale('ur'),
+          const Locale('de'),
+        ]) {
+          await tester.pumpWidget(
+            buildAuthHarness(
+              size: const Size(320, 640),
+              textScaler: const TextScaler.linear(2.0),
+              locale: locale,
+              child: const ForgotPasswordScreen(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+
+    testWidgets('capture forgot password light and dark previews', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await (FontLoader(
+        'Sen',
+      )..addFont(rootBundle.load('assets/fonts/Sen.ttf'))).load();
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+
+      for (final entry in [
+        ('light', () => AppTheme.lightTheme()),
+        ('dark', () => AppTheme.darkTheme()),
+      ]) {
+        await tester.pumpWidget(
+          buildAuthHarness(
+            themeBuilder: entry.$2,
+            child: RepaintBoundary(
+              key: ValueKey('forgot_preview_${entry.$1}'),
+              child: const _PushedScreenPreview(child: ForgotPasswordScreen()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await capturePng(
+          tester,
+          'docs/previews/forgot-password-${entry.$1}.png',
+        );
+      }
     });
 
     testWidgets(
@@ -308,23 +632,46 @@ void main() {
     );
 
     testWidgets('capture login light and dark previews', (tester) async {
-      await tester.pumpWidget(
-        buildAuthHarness(
-          theme: AppTheme.lightTheme(),
-          child: const RepaintBoundary(child: LoginScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await capturePng(tester, 'docs/previews/login-light.png');
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        buildAuthHarness(
-          theme: AppTheme.darkTheme(),
-          child: const RepaintBoundary(child: LoginScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await capturePng(tester, 'docs/previews/login-dark.png');
+      await (FontLoader(
+        'Sen',
+      )..addFont(rootBundle.load('assets/fonts/Sen.ttf'))).load();
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+
+      for (final entry in [
+        ('light', () => AppTheme.lightTheme()),
+        ('dark', () => AppTheme.darkTheme()),
+      ]) {
+        await tester.pumpWidget(
+          buildAuthHarness(
+            themeBuilder: entry.$2,
+            child: const RepaintBoundary(
+              child: _PushedScreenPreview(child: LoginScreen()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await capturePng(tester, 'docs/previews/login-${entry.$1}.png');
+      }
     });
   });
+}
+
+class _PushedScreenPreview extends StatelessWidget {
+  const _PushedScreenPreview({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Navigator(
+    onGenerateInitialRoutes: (_, _) => [
+      MaterialPageRoute<void>(builder: (_) => const SizedBox.shrink()),
+      MaterialPageRoute<void>(builder: (_) => child),
+    ],
+  );
 }

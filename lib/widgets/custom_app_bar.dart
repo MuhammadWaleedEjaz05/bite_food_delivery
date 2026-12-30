@@ -8,23 +8,27 @@ class CustomBackButton extends StatelessWidget {
   const CustomBackButton({super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 8.h).r,
+  Widget build(BuildContext context) => Center(
     child: AppBouncingTap(
       onTap: () => AppNavigation.back(context),
       pressedScale: 0.88,
       child: Container(
-        width: 38.r,
-        height: 38.r,
+        width: 40.r,
+        height: 40.r,
         decoration: BoxDecoration(
-          color: context.appColors.surfaceContainerHighest.withValues(
-            alpha: 0.65,
-          ),
-          borderRadius: BorderRadius.circular(12).r,
+          color: context.appColors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(14).r,
           border: Border.all(
-            color: context.appColors.outlineVariant.withValues(alpha: 0.35),
+            color: context.appColors.outlineVariant.withValues(alpha: 0.5),
             width: 1.r,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 10.r,
+              offset: Offset(0, 3.h),
+            ),
+          ],
         ),
         child: Icon(
           Icons.arrow_back_rounded,

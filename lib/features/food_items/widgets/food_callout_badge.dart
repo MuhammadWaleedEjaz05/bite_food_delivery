@@ -36,10 +36,13 @@ class _FoodCalloutBadgeState extends State<FoodCalloutBadge>
       vsync: this,
       duration: const Duration(milliseconds: 1800),
     );
-    _animation = Tween<double>(
-      begin: -widget.floatOffset,
-      end: widget.floatOffset,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine));
+    _animation =
+        Tween<double>(
+          begin: -widget.floatOffset,
+          end: widget.floatOffset,
+        ).animate(
+          CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine),
+        );
 
     if (!EnvironmentUtils.isTest) {
       _controller.repeat(reverse: true);
@@ -125,4 +128,3 @@ class _PointerDot extends StatelessWidget {
     );
   }
 }
-

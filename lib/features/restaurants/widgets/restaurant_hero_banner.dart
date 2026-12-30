@@ -6,10 +6,7 @@ import 'package:bite_food_delivery/widgets/app_text.dart';
 import 'package:bite_food_delivery/app/theme/app_text_styles.dart';
 
 class RestaurantHeroBanner extends StatelessWidget {
-  const RestaurantHeroBanner({
-    super.key,
-    required this.restaurant,
-  });
+  const RestaurantHeroBanner({super.key, required this.restaurant});
 
   final RestaurantModel restaurant;
 

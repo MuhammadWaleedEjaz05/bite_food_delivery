@@ -1,6 +1,6 @@
 import 'package:bite_food_delivery/core/extensions/theme_extensions.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:material_ui/material_ui.dart';
 
 class StarRatingBar extends StatefulWidget {
   final double rating;
@@ -34,7 +34,7 @@ class _StarRatingBarState extends State<StarRatingBar>
     super.initState();
     _bounceController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 380),
     );
   }
 
@@ -56,7 +56,7 @@ class _StarRatingBarState extends State<StarRatingBar>
     final starSize = widget.size ?? 28.r;
     final effectiveActiveColor = widget.activeColor ?? const Color(0xFFFFB800);
     final effectiveInactiveColor =
-        widget.inactiveColor ?? colors.outlineVariant.withValues(alpha: 0.6);
+        widget.inactiveColor ?? colors.outlineVariant.withValues(alpha: 0.55);
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -81,18 +81,24 @@ class _StarRatingBarState extends State<StarRatingBar>
             onTap: widget.onRatingChanged != null
                 ? () => _handleTap(index, starValue)
                 : null,
-            radius: starSize,
+            radius: starSize * 0.85,
             child: AnimatedBuilder(
               animation: _bounceController,
               builder: (context, child) {
-                final isTarget = index == _lastTappedIndex;
-                final scale = isTarget
-                    ? 1.0 + (0.28 * (1.0 - _bounceController.value))
-                    : 1.0;
-                return Transform.scale(
-                  scale: scale,
-                  child: child,
-                );
+                var scale = 1.0;
+                if (_lastTappedIndex >= 0 && index <= _lastTappedIndex) {
+                  final delay = index * 0.08;
+                  final localT =
+                      ((_bounceController.value - delay) / (1.0 - delay)).clamp(
+                        0.0,
+                        1.0,
+                      );
+                  final pop = Curves.elasticOut.transform(localT);
+                  scale = index == _lastTappedIndex
+                      ? 1.0 + (1.0 - pop) * 0.34
+                      : 1.0 + (1.0 - pop) * 0.14;
+                }
+                return Transform.scale(scale: scale, child: child);
               },
               child: Icon(icon, size: starSize, color: color),
             ),

@@ -1,17 +1,19 @@
 import 'package:bite_food_delivery/app/routes/app_navigation.dart';
 import 'package:bite_food_delivery/app/theme/app_text_styles.dart';
+import 'package:bite_food_delivery/core/extensions/responsive_extensions.dart';
 import 'package:bite_food_delivery/core/extensions/theme_extensions.dart';
 import 'package:bite_food_delivery/features/authentication/bloc/login_form_cubit.dart';
 import 'package:bite_food_delivery/features/authentication/bloc/user_auth_cubit.dart';
 import 'package:bite_food_delivery/features/authentication/widgets/auth_social_button.dart';
 import 'package:bite_food_delivery/features/authentication/widgets/auth_switch_prompt.dart';
+import 'package:bite_food_delivery/features/home/widgets/home_motion.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:bite_food_delivery/widgets/app_feedback.dart';
 import 'package:bite_food_delivery/widgets/app_primary_button.dart';
 import 'package:bite_food_delivery/widgets/app_text.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LoginActionsSection extends StatelessWidget {
   const LoginActionsSection({super.key});
@@ -20,73 +22,112 @@ class LoginActionsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final colors = context.appColors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
 
     return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+      padding: context.contentInsets(top: 0, bottom: 28),
       sliver: SliverToBoxAdapter(
-        child: BlocConsumer<UserAuthCubit, UserAuthState>(
-          listener: (context, state) {
-            if (state is UserAuthError) {
-              AppFeedback.showError(context, state.message);
-            }
-          },
-          builder: (context, authState) {
-            final isLoading = authState is UserLoading;
+        child: HomeHeroEntrance(
+          delayFraction: 0.24,
+          offsetY: 20,
+          child: BlocConsumer<UserAuthCubit, UserAuthState>(
+            listener: (context, state) {
+              if (state is UserAuthError) {
+                AppFeedback.showError(context, state.message);
+              }
+            },
+            builder: (context, authState) {
+              final isLoading = authState is UserLoading;
 
-            return Column(
-              children: [
-                AppPrimaryButton(
-                  label: t.logIn,
-                  busy: isLoading,
-                  onTap: () => context.read<LoginFormCubit>().submit(context),
-                ),
-                24.verticalSpace,
-                Row(
-                  children: [
-                    Expanded(
-                      child: Divider(
-                        color: colors.outlineVariant.withValues(alpha: 0.4),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: HomeShimmerSweep(
+                      radius: 26,
+                      intensity: 0.34,
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: AppPrimaryButton(
+                          label: t.logIn,
+                          busy: isLoading,
+                          borderRadius: 26,
+                          trailing: Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 18.r,
+                            color: isLoading
+                                ? colors.onSurface.withValues(alpha: 0.38)
+                                : colors.onPrimary,
+                          ),
+                          onTap: () =>
+                              context.read<LoginFormCubit>().submit(context),
+                        ),
                       ),
                     ),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16.w),
-                      child: AppText(
-                        t.or,
-                        style: AppTextStyles.bodyMedium(
-                          context,
-                        ).copyWith(color: colors.onSurfaceVariant),
+                  ),
+                  22.verticalSpace,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          height: 1,
+                          color: colors.outlineVariant.withValues(
+                            alpha: dark ? 0.34 : 0.72,
+                          ),
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: Divider(
-                        color: colors.outlineVariant.withValues(alpha: 0.4),
+                      Container(
+                        margin: EdgeInsets.symmetric(horizontal: 12.w),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 10.w,
+                          vertical: 4.h,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHighest.withValues(
+                            alpha: dark ? 0.36 : 0.70,
+                          ),
+                          borderRadius: BorderRadius.circular(12).r,
+                        ),
+                        child: AppText(
+                          t.or.toUpperCase(),
+                          style: AppTextStyles.labelSmall(context).copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                20.verticalSpace,
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AuthSocialButton(
-                      svgAsset: 'assets/svgs/google.svg',
-                      isLoading: isLoading,
-                      onTap: () {
-                        context.read<UserAuthCubit>().signInWithGoogle();
-                      },
-                    ),
-                  ],
-                ),
-                20.verticalSpace,
-                AuthSwitchPrompt(
-                  promptText: t.dontHaveAnAccount,
-                  actionText: t.signUp,
-                  onTap: () => AppNavigation.push(context, '/signup_screen'),
-                ),
-                16.verticalSpace,
-              ],
-            );
-          },
+                      Expanded(
+                        child: Container(
+                          height: 1,
+                          color: colors.outlineVariant.withValues(
+                            alpha: dark ? 0.34 : 0.72,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  18.verticalSpace,
+                  AuthSocialButton(
+                    svgAsset: 'assets/svgs/google.svg',
+                    label: 'Continue with Google',
+                    isLoading: isLoading,
+                    onTap: () {
+                      context.read<UserAuthCubit>().signInWithGoogle();
+                    },
+                  ),
+                  22.verticalSpace,
+                  AuthSwitchPrompt(
+                    promptText: t.dontHaveAnAccount,
+                    actionText: t.signUp,
+                    onTap: () => AppNavigation.push(context, '/signup_screen'),
+                  ),
+                  SafeArea(top: false, child: 8.verticalSpace),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

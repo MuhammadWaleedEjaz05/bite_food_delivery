@@ -114,7 +114,7 @@
       "stateMessage": {}
     }
   },
-  "dontHaveAnAccount": "Don\\'t have an account? ",
+  "dontHaveAnAccount": "Don't have an account? ",
   "signUp": "Sign Up",
   "login": "Login",
   "rememberMe": "Remember me",
@@ -149,8 +149,8 @@
   "markAllAsRead": "Mark all as read",
   "clearAll": "Clear all",
   "allYourFavorites": "All your favorites",
-  "getAllYourLovedFoodsInOnePlace": "Get all your loved foods in one once place,you just place the orer we do the rest",
-  "orderFromChoosenChef": "Order from choosen chef",
+  "getAllYourLovedFoodsInOnePlace": "Get all your loved foods in one place. Just place the order and we do the rest.",
+  "orderFromChoosenChef": "Order from chosen chefs",
   "freeDeliveryOffers": "Free delivery offers",
   "getStarted": "Get Started",
   "next": "Next",

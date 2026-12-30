@@ -12,9 +12,7 @@ class RestaurantHeroSection extends StatelessWidget {
     final item = cubit.restaurant;
     return SliverPadding(
       padding: context.contentInsets(bottom: 24),
-      sliver: SliverToBoxAdapter(
-        child: RestaurantHeroBanner(restaurant: item),
-      ),
+      sliver: SliverToBoxAdapter(child: RestaurantHeroBanner(restaurant: item)),
     );
   }
 }

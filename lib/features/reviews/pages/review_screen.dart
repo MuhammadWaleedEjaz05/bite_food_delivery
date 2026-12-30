@@ -1,3 +1,4 @@
+import 'package:bite_food_delivery/features/home/widgets/home_ambient_backdrop.dart';
 import 'package:bite_food_delivery/features/orders/models/order_model.dart';
 import 'package:bite_food_delivery/features/payments/models/credit_card_model.dart';
 import 'package:bite_food_delivery/features/reviews/bloc/rating_and_review_cubit.dart';
@@ -7,19 +8,49 @@ import 'package:bite_food_delivery/features/reviews/sections/review_header_secti
 import 'package:bite_food_delivery/features/reviews/sections/review_stars_section.dart';
 import 'package:bite_food_delivery/features/reviews/sections/review_submit_section.dart';
 import 'package:bite_food_delivery/features/reviews/sections/review_target_section.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 
-class ReviewScreen extends StatelessWidget {
+class ReviewScreen extends StatefulWidget {
   final OrderModel? order;
   final RatingAndReviewCubit? reviewsCubit;
 
   const ReviewScreen({super.key, this.order, this.reviewsCubit});
 
   @override
+  State<ReviewScreen> createState() => _ReviewScreenState();
+}
+
+class _ReviewScreenState extends State<ReviewScreen> {
+  final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final next = _scrollController.offset.clamp(0.0, 500.0);
+    if ((next - _scrollOffset.value).abs() > 0.5) {
+      _scrollOffset.value = next;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _scrollOffset.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final effectiveOrder =
-        order ??
+        widget.order ??
         ModalRoute.of(context)?.settings.arguments as OrderModel? ??
         OrderModel(
           orderId: 'preview-order',
@@ -35,27 +66,41 @@ class ReviewScreen extends StatelessWidget {
         );
 
     final pageBody = Scaffold(
-      body: SafeArea(
-        child: CustomScrollView(
-          key: const PageStorageKey('review_screen'),
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
+      body: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: HomeAmbientBackdrop(
+              scrollOffset: _scrollOffset,
+              accentColor: const Color(0xFFFFB300),
+            ),
           ),
-          slivers: [
-            const ReviewHeaderSection(),
-            ReviewTargetSection(order: effectiveOrder),
-            const ReviewStarsSection(),
-            const ReviewCommentSection(),
-            ReviewSubmitSection(order: effectiveOrder),
-          ],
-        ),
+          SafeArea(
+            child: CustomScrollView(
+              key: const PageStorageKey('review_screen'),
+              controller: _scrollController,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                ReviewHeaderSection(scrollOffset: _scrollOffset),
+                ReviewTargetSection(order: effectiveOrder),
+                const ReviewStarsSection(),
+                const ReviewCommentSection(),
+                ReviewSubmitSection(order: effectiveOrder),
+              ],
+            ),
+          ),
+        ],
       ),
     );
 
     return MultiBlocProvider(
       providers: [
-        if (reviewsCubit != null)
-          BlocProvider<RatingAndReviewCubit>.value(value: reviewsCubit!)
+        if (widget.reviewsCubit != null)
+          BlocProvider<RatingAndReviewCubit>.value(value: widget.reviewsCubit!)
         else
           BlocProvider<RatingAndReviewCubit>(
             create: (_) => RatingAndReviewCubit(),

@@ -1,3 +1,4 @@
+import 'package:bite_food_delivery/features/home/widgets/home_scroll_reveal.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -16,6 +17,7 @@ import 'package:bite_food_delivery/core/extensions/price_format.dart';
 class DiscoveryFoodsSection extends StatelessWidget {
   const DiscoveryFoodsSection({super.key, this.savedOnly = false});
   final bool savedOnly;
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<DiscoveryCubit>().state;
@@ -40,32 +42,38 @@ class DiscoveryFoodsSection extends StatelessWidget {
           ),
           SliverList.separated(
             itemCount: items.length.clamp(0, state.limit),
-            separatorBuilder: (_, _) => 16.verticalSpace,
+            separatorBuilder: (_, _) => 14.verticalSpace,
             itemBuilder: (context, index) {
               final item = items[index];
               final parent = state.byRestaurant[item.restaurantId];
-              return AppStaggeredEntrance(
+              return HomeScrollReveal(
+                key: ValueKey('disc_f_${state.category}_${item.id}_$index'),
                 index: index,
-                child: AppFoodCard(
-                  compact: true,
-                  name: item.name,
-                  subtitle: parent!.name,
-                  price: context.priceLabel(item.price),
-                  imageUrl: item.images.firstOrNull ?? '',
-                  available: parent.isOpen && item.isAvailable != false,
-                  availabilityLabel: t.itemUnavailable,
-                  favouriteButton: CatalogFavouriteSection(
-                    id: item.id,
-                    food: true,
-                    initialValue: false,
-                  ),
-                  onTap: () => AppNavigation.push(
-                    context,
-                    '/food_item_screen',
-                    arguments: FoodDetailArguments(
-                      item: item,
-                      restaurantName: parent.name,
-                      restaurantOpen: parent.isOpen,
+                builder: (context, _) => AppStaggeredEntrance(
+                  index: index,
+                  offset: const Offset(0, 0.08),
+                  duration: const Duration(milliseconds: 420),
+                  child: AppFoodCard(
+                    compact: true,
+                    name: item.name,
+                    subtitle: parent!.name,
+                    price: context.priceLabel(item.price),
+                    imageUrl: item.images.firstOrNull ?? '',
+                    available: parent.isOpen && item.isAvailable != false,
+                    availabilityLabel: t.itemUnavailable,
+                    favouriteButton: CatalogFavouriteSection(
+                      id: item.id,
+                      food: true,
+                      initialValue: false,
+                    ),
+                    onTap: () => AppNavigation.push(
+                      context,
+                      '/food_item_screen',
+                      arguments: FoodDetailArguments(
+                        item: item,
+                        restaurantName: parent.name,
+                        restaurantOpen: parent.isOpen,
+                      ),
                     ),
                   ),
                 ),

@@ -15,9 +15,7 @@ class FoodHeroSection extends StatelessWidget {
     return SliverPadding(
       padding: context.contentInsets(bottom: 10),
       sliver: SliverToBoxAdapter(
-        child: FoodTurntableDisplay(
-          imageUrl: item.images.firstOrNull ?? '',
-        ),
+        child: FoodTurntableDisplay(imageUrl: item.images.firstOrNull ?? ''),
       ),
     );
   }

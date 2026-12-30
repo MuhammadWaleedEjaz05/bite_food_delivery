@@ -105,7 +105,9 @@ class _FoodTurntableDisplayState extends State<FoodTurntableDisplay>
                 width: 160.w,
                 height: 32.h,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.all(Radius.elliptical(180.w, 38.h)),
+                  borderRadius: BorderRadius.all(
+                    Radius.elliptical(180.w, 38.h),
+                  ),
                   color: dark
                       ? Colors.black.withValues(alpha: 0.45)
                       : const Color(0xFFA5D6A7).withValues(alpha: 0.55),

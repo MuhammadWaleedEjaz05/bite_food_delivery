@@ -10,15 +10,19 @@ class RestaurantCard extends StatelessWidget {
     super.key,
     required this.restaurant,
     this.favouriteButton,
+    this.imageParallax = 0.0,
   });
   final RestaurantModel restaurant;
   final Widget? favouriteButton;
+  final double imageParallax;
   @override
   Widget build(BuildContext context) => AppRestaurantCard(
     name: restaurant.name,
     imageUrl: restaurant.logoUrl,
     category: restaurant.category,
     favouriteButton: favouriteButton,
+    imageParallax: imageParallax,
+    highlightFast: restaurant.deliveryTime <= 25,
     rating: NumberFormat.decimalPatternDigits(
       locale: Localizations.localeOf(context).toString(),
       decimalDigits: 1,
@@ -40,4 +44,3 @@ class RestaurantCard extends StatelessWidget {
 
 // Backward-compatibility alias
 typedef BiteRestaurantCard = RestaurantCard;
-

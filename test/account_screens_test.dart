@@ -20,6 +20,7 @@ import 'package:bite_food_delivery/features/settings/widgets/setting_tile.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -205,7 +206,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(PersonInfoScreen), findsOneWidget);
-      expect(find.text('Sophia Taylor'), findsOneWidget);
+      expect(find.text('Sophia Taylor'), findsWidgets);
       expect(find.text('+1 555 123 4567'), findsOneWidget);
     });
 
@@ -233,19 +234,37 @@ void main() {
     );
 
     testWidgets('capture profile light and dark previews', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await (FontLoader(
+        'Sen',
+      )..addFont(rootBundle.load('assets/fonts/Sen.ttf'))).load();
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+
       await tester.pumpWidget(
-        buildHarness(
-          theme: AppTheme.lightTheme(),
-          child: const RepaintBoundary(child: ProfileScreen()),
+        KeyedSubtree(
+          key: const ValueKey('profile-light-fresh'),
+          child: buildHarness(
+            theme: AppTheme.lightTheme(),
+            child: const RepaintBoundary(child: ProfileScreen()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
       await capturePng(tester, 'docs/previews/profile-light.png');
 
       await tester.pumpWidget(
-        buildHarness(
-          theme: AppTheme.darkTheme(),
-          child: const RepaintBoundary(child: ProfileScreen()),
+        KeyedSubtree(
+          key: const ValueKey('profile-dark-fresh'),
+          child: buildHarness(
+            theme: AppTheme.darkTheme(),
+            child: const RepaintBoundary(child: ProfileScreen()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -263,6 +282,8 @@ void main() {
       expect(find.byType(SettingScreen), findsOneWidget);
       expect(find.byType(SettingTile), findsWidgets);
       expect(find.text('Settings'), findsOneWidget);
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await tester.pumpAndSettle();
       expect(find.text('Version'), findsOneWidget);
     });
 

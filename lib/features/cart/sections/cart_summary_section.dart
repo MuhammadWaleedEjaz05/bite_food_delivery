@@ -1,3 +1,4 @@
+import 'package:bite_food_delivery/features/home/widgets/home_motion.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bite_food_delivery/features/cart/bloc/cart_cubit.dart';
@@ -14,12 +15,17 @@ class CartSummarySection extends StatelessWidget {
       if (state is! CartLoaded) return const SliverToBoxAdapter();
       final t = AppLocalizations.of(context)!;
       return SliverPadding(
-        padding: context.contentInsets(),
+        padding: context.contentInsets(bottom: 120),
         sliver: SliverToBoxAdapter(
-          child: CartSummaryCard(
-            label: t.subtotal,
-            amount: context.priceLabel(state.totalAmount),
-            note: t.cartEstimate,
+          child: HomeHeroEntrance(
+            delayFraction: 0.16,
+            offsetY: 20,
+            child: CartSummaryCard(
+              label: t.subtotal,
+              amount: context.priceLabel(state.totalAmount),
+              note: t.cartEstimate,
+              itemCount: state.totalItems,
+            ),
           ),
         ),
       );

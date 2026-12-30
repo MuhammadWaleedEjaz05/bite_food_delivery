@@ -1,8 +1,9 @@
 import 'package:bite_food_delivery/app/theme/app_text_styles.dart';
 import 'package:bite_food_delivery/core/extensions/theme_extensions.dart';
+import 'package:bite_food_delivery/widgets/app_bouncing_tap.dart';
 import 'package:bite_food_delivery/widgets/app_text.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AddressLabelChip extends StatelessWidget {
   final String label;
@@ -16,54 +17,63 @@ class AddressLabelChip extends StatelessWidget {
     required this.onSelected,
   });
 
-  IconData _iconForLabel(String label) {
-    switch (label.toLowerCase()) {
-      case 'home':
-        return Icons.home_outlined;
-      case 'work':
-        return Icons.work_outline;
-      default:
-        return Icons.location_on_outlined;
-    }
-  }
+  (IconData, Color) _visualForLabel(BuildContext context, String label) =>
+      switch (label.toLowerCase()) {
+        'home' => (Icons.home_rounded, context.appColors.primary),
+        'work' => (Icons.work_rounded, const Color(0xFF5B5CE6)),
+        _ => (Icons.location_on_rounded, const Color(0xFFE68A00)),
+      };
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Material(
-      color: isSelected
-          ? colors.primary.withValues(alpha: 0.12)
-          : colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(16).r,
-      child: InkWell(
-        onTap: onSelected,
-        borderRadius: BorderRadius.circular(16).r,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10).r,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16).r,
-            border: Border.all(
-              color: isSelected ? colors.primary : colors.outlineVariant,
-              width: isSelected ? 1.5 : 1,
-            ),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final (icon, accent) = _visualForLabel(context, label);
+
+    return AppBouncingTap(
+      onTap: onSelected,
+      pressedScale: 0.93,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10).r,
+        decoration: BoxDecoration(
+          color: isSelected
+              ? accent.withValues(alpha: dark ? 0.24 : 0.12)
+              : colors.surfaceContainerHighest.withValues(
+                  alpha: dark ? 0.35 : 0.55,
+                ),
+          borderRadius: BorderRadius.circular(18).r,
+          border: Border.all(
+            color: isSelected
+                ? accent
+                : dark
+                ? Colors.white.withValues(alpha: 0.08)
+                : colors.outlineVariant.withValues(alpha: 0.55),
+            width: isSelected ? 1.6 : 1.0,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                _iconForLabel(label),
-                size: 18.r,
-                color: isSelected ? colors.primary : colors.onSurfaceVariant,
-              ),
-              8.horizontalSpace,
-              AppText(
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 17.r,
+              color: isSelected ? accent : colors.onSurfaceVariant,
+            ),
+            7.horizontalSpace,
+            Flexible(
+              child: AppText(
                 label,
-                style: AppTextStyles.labelLarge(context).copyWith(
-                  color: isSelected ? colors.primary : colors.onSurface,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.labelMedium(context).copyWith(
+                  color: isSelected ? accent : colors.onSurface,
+                  fontWeight: isSelected ? FontWeight.w900 : FontWeight.w700,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
