@@ -1,22 +1,27 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/user_auth_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/models/user_model.dart';
-import 'package:bite_food_delivery/features/faq/pages/faq_screen.dart';
-import 'package:bite_food_delivery/features/faq/widgets/faq_tile.dart';
-import 'package:bite_food_delivery/features/faq/widgets/support_channel_card.dart';
-import 'package:bite_food_delivery/features/notifications/bloc/notifications_cubit.dart';
-import 'package:bite_food_delivery/features/notifications/models/notification_model.dart';
-import 'package:bite_food_delivery/features/notifications/pages/notification_screen.dart';
-import 'package:bite_food_delivery/features/notifications/widgets/notification_card.dart';
-import 'package:bite_food_delivery/features/profile/pages/person_info_screen.dart';
-import 'package:bite_food_delivery/features/profile/pages/profile_screen.dart';
-import 'package:bite_food_delivery/features/profile/widgets/profile_menu_tile.dart';
-import 'package:bite_food_delivery/features/settings/bloc/settings_cubit.dart';
-import 'package:bite_food_delivery/features/settings/pages/setting_screen.dart';
-import 'package:bite_food_delivery/features/settings/widgets/setting_tile.dart';
+import 'package:bite_food_delivery/core/storage/storage_helper.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/user_auth_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/states/user_auth_state.dart';
+import 'package:bite_food_delivery/features/authentication/domain/entity/user_entity.dart';
+import 'package:bite_food_delivery/features/authentication/domain/usecases/auth_usecases.dart';
+import 'package:bite_food_delivery/features/faq/presentation/pages/faq_screen.dart';
+import 'package:bite_food_delivery/features/faq/presentation/widgets/faq_tile.dart';
+import 'package:bite_food_delivery/features/faq/presentation/widgets/support_channel_card.dart';
+import 'package:bite_food_delivery/features/notifications/bloc/cubit/notifications_cubit.dart';
+import 'package:bite_food_delivery/features/notifications/bloc/states/notifications_state.dart';
+import 'package:bite_food_delivery/features/notifications/domain/entity/notification_entity.dart';
+import 'package:bite_food_delivery/features/notifications/domain/usecases/notification_usecases.dart';
+import 'package:bite_food_delivery/features/notifications/presentation/pages/notification_screen.dart';
+import 'package:bite_food_delivery/features/notifications/presentation/widgets/notification_card.dart';
+import 'package:bite_food_delivery/features/profile/presentation/pages/person_info_screen.dart';
+import 'package:bite_food_delivery/features/profile/presentation/pages/profile_screen.dart';
+import 'package:bite_food_delivery/features/profile/presentation/widgets/profile_menu_tile.dart';
+import 'package:bite_food_delivery/features/settings/bloc/cubit/settings_cubit.dart';
+import 'package:bite_food_delivery/features/settings/presentation/pages/setting_screen.dart';
+import 'package:bite_food_delivery/features/settings/presentation/widgets/setting_tile.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -25,56 +30,87 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bite_food_delivery/core/utils/shared_preference_functions.dart';
+import 'support/test_doubles.dart';
+
+late StorageHelper _accountStorage;
 
 class FakeUserAuthCubit extends UserAuthCubit {
-  FakeUserAuthCubit({UserModel? user}) : super(autoCheck: false) {
+  FakeUserAuthCubit._(StubAuthRepository repo, {UserEntity? user})
+    : super(
+        repository: repo,
+        login: LoginUsecase(repo),
+        logout: LogoutUsecase(repo),
+        register: RegisterUsecase(repo),
+        checkAuthStatus: CheckAuthStatusUsecase(repo),
+        resetPassword: ResetPasswordUsecase(repo),
+        confirmResetPassword: ConfirmResetPasswordUsecase(repo),
+        updateProfile: UpdateProfileUsecase(repo),
+        deleteAddress: DeleteUserAddressUsecase(repo),
+        signInWithGoogle: SignInWithGoogleUsecase(repo),
+        autoCheck: false,
+      ) {
     if (user != null) {
-      emit(UserLoggedIn(user));
+      emit(UserAuthState.loggedIn(user));
     } else {
-      emit(const UserLoggedOut());
+      emit(const UserAuthState.loggedOut());
     }
   }
+
+  factory FakeUserAuthCubit({UserEntity? user}) =>
+      FakeUserAuthCubit._(StubAuthRepository(), user: user);
 
   @override
   Future<void> checkAuthStatus() async {}
 
   @override
   Future<void> logout() async {
-    emit(const UserLoggedOut());
+    emit(const UserAuthState.loggedOut());
   }
 
   @override
-  Future<void> updateProfile(String title, dynamic value) async {}
+  Future<String?> updateProfile(String title, dynamic value) async => null;
 }
 
 class FakeNotificationsCubit extends NotificationsCubit {
-  final List<NotificationModel> _items;
+  final List<NotificationEntity> _items;
 
-  FakeNotificationsCubit({List<NotificationModel>? items})
-    : _items = items != null ? List.of(items) : <NotificationModel>[] {
-    emit(NotificationsLoaded(_items));
+  FakeNotificationsCubit._(
+    StubNotificationRepository repo, {
+    List<NotificationEntity>? items,
+  }) : _items = items != null ? List.of(items) : <NotificationEntity>[],
+       super(
+         watchNotifications: WatchNotificationsUsecase(repo),
+         addNotification: AddNotificationUsecase(repo),
+         markAsRead: MarkNotificationReadUsecase(repo),
+         markAllAsRead: MarkAllNotificationsReadUsecase(repo),
+         deleteNotification: DeleteNotificationUsecase(repo),
+         repository: repo,
+       ) {
+    emit(NotificationsState.loaded(_items));
   }
+
+  factory FakeNotificationsCubit({List<NotificationEntity>? items}) =>
+      FakeNotificationsCubit._(StubNotificationRepository(), items: items);
 
   @override
   Future<void> markAllAsRead(String userId) async {
     for (var i = 0; i < _items.length; i++) {
       _items[i] = _items[i].copyWith(isRead: true);
     }
-    emit(NotificationsLoaded(List.unmodifiable(_items)));
+    emit(NotificationsState.loaded(List.unmodifiable(_items)));
   }
 
   @override
-  Future<void> markAsRead(String userId, String notificationId) async {
+  Future<void> markAsRead(String notificationId, String userId) async {
     final idx = _items.indexWhere((n) => n.id == notificationId);
     if (idx != -1) {
       _items[idx] = _items[idx].copyWith(isRead: true);
-      emit(NotificationsLoaded(List.unmodifiable(_items)));
+      emit(NotificationsState.loaded(List.unmodifiable(_items)));
     }
   }
 }
 
-const testUser = UserModel(
+const testUser = UserEntity(
   id: 'user-001',
   fullName: 'Sophia Taylor',
   email: 'sophia@example.com',
@@ -84,7 +120,7 @@ const testUser = UserModel(
 );
 
 final sampleNotifications = [
-  NotificationModel(
+  NotificationEntity(
     id: 'notif-1',
     userId: 'user-001',
     title: 'Order Delivered! 🎉',
@@ -94,7 +130,7 @@ final sampleNotifications = [
     createdAt: DateTime(2026, 11, 12, 18, 45),
     isRead: false,
   ),
-  NotificationModel(
+  NotificationEntity(
     id: 'notif-2',
     userId: 'user-001',
     title: 'Special 20% Off Weekend',
@@ -127,7 +163,7 @@ Widget buildHarness({
           value: notificationsCubit ?? FakeNotificationsCubit(),
         ),
         BlocProvider<SettingsCubit>.value(
-          value: settingsCubit ?? SettingsCubit(),
+          value: settingsCubit ?? buildTestSettingsCubit(storage: _accountStorage),
         ),
       ],
       child: MediaQuery(
@@ -171,7 +207,9 @@ void main() {
       'isNotifications': true,
       'languageCode': 'en',
     });
-    await initSharedPreferences();
+    final prefs = await SharedPreferences.getInstance();
+    _accountStorage = StorageHelper(preferences: prefs);
+    await _accountStorage.init();
   });
 
   group('Profile & PersonInfo Screens', () {

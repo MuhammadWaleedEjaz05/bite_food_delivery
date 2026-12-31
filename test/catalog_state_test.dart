@@ -1,47 +1,57 @@
-import 'package:bite_food_delivery/features/cart/domain/cart_writer.dart';
-import 'package:bite_food_delivery/features/cart/models/cart_item_model.dart';
 import 'dart:async';
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/core/storage/storage_helper.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/remember_me_cubit.dart';
+import 'package:bite_food_delivery/features/cart/domain/entity/cart_entity.dart';
+import 'package:bite_food_delivery/features/cart/domain/entity/cart_item_entity.dart';
+import 'package:bite_food_delivery/features/cart/domain/repository/cart_repository.dart';
+import 'package:bite_food_delivery/features/categories/bloc/states/categories_state.dart';
+import 'package:bite_food_delivery/features/categories/domain/entity/category_entity.dart';
+import 'package:bite_food_delivery/features/categories/domain/repository/categories_repository.dart';
+import 'package:bite_food_delivery/features/restaurants/bloc/states/restaurants_state.dart';
+import 'package:bite_food_delivery/features/restaurants/domain/entity/restaurant_entity.dart';
+import 'package:bite_food_delivery/features/restaurants/domain/repository/restaurants_repository.dart';
+import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/remember_me_cubit.dart';
-import 'package:bite_food_delivery/features/categories/bloc/categories_cubit.dart';
-import 'package:bite_food_delivery/features/categories/domain/categories_repository.dart';
-import 'package:bite_food_delivery/features/restaurants/bloc/restaurants_cubit.dart';
-import 'package:bite_food_delivery/features/restaurants/domain/restaurants_repository.dart';
-import 'package:bite_food_delivery/features/categories/models/category_model.dart';
-import 'package:bite_food_delivery/features/restaurants/models/restaurants_model.dart';
-import 'package:bite_food_delivery/core/utils/shared_preference_functions.dart';
+import 'support/test_doubles.dart';
 
 class FakeCategories implements CategoriesRepository {
-  List<CategoryModel> items = [];
+  List<CategoryEntity> items = [];
   bool fails = false;
-  Completer<List<CategoryModel>>? pending;
+  Completer<List<CategoryEntity>>? pending;
   int calls = 0;
   @override
-  Future<List<CategoryModel>> loadCategories() async {
+  Future<Either<Failures, List<CategoryEntity>>> loadCategories() async {
     calls++;
-    if (pending != null) return pending!.future;
-    if (fails) throw StateError('offline');
-    return items;
+    if (pending != null) {
+      try {
+        return Right(await pending!.future);
+      } catch (e) {
+        return Left(DatabaseFailure(e.toString()));
+      }
+    }
+    if (fails) return const Left(DatabaseFailure('offline'));
+    return Right(items);
   }
 }
 
 class FakeRestaurants implements RestaurantsRepository {
-  List<RestaurantModel> items = [];
+  List<RestaurantEntity> items = [];
   bool fails = false;
   @override
-  Future<List<RestaurantModel>> loadRestaurants() async {
-    if (fails) throw StateError('offline');
-    return items;
+  Future<Either<Failures, List<RestaurantEntity>>> loadRestaurants() async {
+    if (fails) return const Left(DatabaseFailure('offline'));
+    return Right(items);
   }
 }
 
-const category = CategoryModel(
+const category = CategoryEntity(
   categoryID: '1',
   categoryName: 'Burgers',
   categoryImage: '',
 );
-const restaurant = RestaurantModel(
+const restaurant = RestaurantEntity(
   id: '1',
   name: 'Bite Kitchen',
   logoUrl: '',
@@ -65,11 +75,15 @@ void main() {
         'rememberMeBool': true,
         'rememberMeEmail': 'old@example.com',
       });
-      await initSharedPreferences();
       final prefs = await SharedPreferences.getInstance();
+      final storage = StorageHelper(preferences: prefs);
+      await storage.init();
       expect(prefs.containsKey('rememberMePassword'), isFalse);
-      final cubit = RememberMeCubit(prefs);
+      final cubit = RememberMeCubit(storage);
       addTearDown(cubit.close);
+      expect(cubit.state.isRememberMe, isTrue);
+      expect(cubit.state.email, 'old@example.com');
+      await cubit.load();
       expect(cubit.state.email, 'old@example.com');
       await cubit.toggleRememberMe(true, email: ' new@example.com ');
       expect(prefs.getString('rememberMeEmail'), 'new@example.com');
@@ -81,25 +95,31 @@ void main() {
   );
   test('category refresh preserves results on failure and recovers', () async {
     final repository = FakeCategories()..items = [category];
-    final cubit = CategoriesCubit(repository);
+    final cubit = buildTestCategoriesCubit(repository);
     addTearDown(cubit.close);
     await cubit.loadCategories();
     repository.fails = true;
     await cubit.loadCategories();
-    expect((cubit.state as CategoriesLoaded).categories, [category]);
-    expect((cubit.state as CategoriesLoaded).refreshFailed, isTrue);
+    final failedState = cubit.state.whenOrNull(
+      loaded: (cats, _, failed) => (cats, failed),
+    );
+    expect(failedState?.$1, [category]);
+    expect(failedState?.$2, isTrue);
     repository.fails = false;
     repository.items = [];
     await cubit.loadCategories();
-    expect((cubit.state as CategoriesLoaded).categories, isEmpty);
-    expect((cubit.state as CategoriesLoaded).refreshFailed, isFalse);
+    final recoveredState = cubit.state.whenOrNull(
+      loaded: (cats, _, failed) => (cats, failed),
+    );
+    expect(recoveredState?.$1, isEmpty);
+    expect(recoveredState?.$2, isFalse);
   });
   test(
     'duplicate category loads are coalesced and closing during load is safe',
     () async {
       final repository = FakeCategories()
-        ..pending = Completer<List<CategoryModel>>();
-      final cubit = CategoriesCubit(repository);
+        ..pending = Completer<List<CategoryEntity>>();
+      final cubit = buildTestCategoriesCubit(repository);
       final first = cubit.loadCategories();
       await cubit.loadCategories();
       expect(repository.calls, 1);
@@ -110,8 +130,8 @@ void main() {
   );
   test('category states compare payloads, not only their runtime types', () {
     expect(
-      const CategoriesLoaded(categories: []),
-      isNot(const CategoriesLoaded(categories: [category])),
+      const CategoriesState.loaded(categories: []),
+      isNot(const CategoriesState.loaded(categories: [category])),
     );
   });
   test(
@@ -122,25 +142,42 @@ void main() {
           restaurant,
           restaurant.copyWith(id: 'closed', isOpen: false),
         ];
-      final cubit = RestaurantsCubit(repository);
+      final cubit = buildTestRestaurantsCubit(repository);
       addTearDown(cubit.close);
       await cubit.loadRestaurants();
-      expect((cubit.state as RestaurantsLoaded).openRestaurants, [restaurant]);
+      expect(cubit.state.openRestaurants, [restaurant]);
       repository.fails = true;
       await cubit.loadRestaurants();
-      expect((cubit.state as RestaurantsLoaded).restaurants.length, 2);
-      expect((cubit.state as RestaurantsLoaded).refreshFailed, isTrue);
+      expect(
+        cubit.state.whenOrNull(
+          loaded: (list, _, failed) => (list.length, failed),
+        ),
+        (2, true),
+      );
     },
   );
 }
 
-class FakeCartWriter implements CartWriter {
-  final List<CartItemModel> added = [];
+class FakeCartWriter implements CartRepository {
+  final List<CartItemEntity> added = [];
   @override
-  Future<void> add({
+  Stream<Either<Failures, CartEntity?>> watch(String userId) =>
+      Stream.value(const Right(null));
+  @override
+  Future<Either<Failures, Unit>> add({
     required String userId,
-    required CartItemModel item,
+    required CartItemEntity item,
   }) async {
     added.add(item);
+    return const Right(unit);
   }
+
+  @override
+  Future<Either<Failures, Unit>> setQuantity({
+    required String userId,
+    required String cartId,
+    required String lineId,
+    required int expectedQuantity,
+    required int quantity,
+  }) async => const Right(unit);
 }

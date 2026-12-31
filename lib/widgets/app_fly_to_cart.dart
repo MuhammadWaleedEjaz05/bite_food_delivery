@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'package:bite_food_delivery/core/utils/environment_utils.dart';
+import 'package:bite_food_delivery/core/helpers/environment_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
@@ -20,24 +20,26 @@ abstract final class AppFlyToCart {
     }
 
     final overlay = Overlay.maybeOf(context);
-    if (overlay == null) {
+    if (overlay == null || !overlay.mounted) {
       onComplete?.call();
       return;
     }
 
     Offset start = startOffset ?? Offset.zero;
-    if (sourceKey != null && sourceKey.currentContext != null) {
-      final box = sourceKey.currentContext!.findRenderObject() as RenderBox?;
-      if (box != null && box.hasSize) {
+    final sourceContext = sourceKey?.currentContext;
+    if (sourceContext != null) {
+      final box = sourceContext.findRenderObject() as RenderBox?;
+      if (box != null && box.attached && box.hasSize) {
         start = box.localToGlobal(box.size.center(Offset.zero));
       }
     }
 
     Offset target = Offset(330.w, 60.h);
     final effectiveTargetKey = targetKey ?? globalCartKey;
-    if (effectiveTargetKey != null && effectiveTargetKey.currentContext != null) {
-      final box = effectiveTargetKey.currentContext!.findRenderObject() as RenderBox?;
-      if (box != null && box.hasSize) {
+    final targetContext = effectiveTargetKey?.currentContext;
+    if (targetContext != null) {
+      final box = targetContext.findRenderObject() as RenderBox?;
+      if (box != null && box.attached && box.hasSize) {
         target = box.localToGlobal(box.size.center(Offset.zero));
       }
     }
@@ -49,7 +51,7 @@ abstract final class AppFlyToCart {
         target: target,
         flyer: flyer,
         onFinished: () {
-          entry.remove();
+          if (entry.mounted) entry.remove();
           onComplete?.call();
         },
       ),
@@ -94,7 +96,9 @@ class _FlyToCartOverlayState extends State<_FlyToCartOverlay>
       curve: Curves.easeInOutCubic,
     );
 
-    _controller.forward().then((_) => widget.onFinished());
+    _controller.forward().then((_) {
+      if (mounted) widget.onFinished();
+    });
   }
 
   @override

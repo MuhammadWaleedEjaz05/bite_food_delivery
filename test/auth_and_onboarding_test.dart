@@ -1,24 +1,27 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/forgot_password_form_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/login_form_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/remember_me_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/signup_form_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/user_auth_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/models/user_model.dart';
-import 'package:bite_food_delivery/features/authentication/pages/forgot_password_screen.dart';
-import 'package:bite_food_delivery/features/authentication/pages/login_screen.dart';
-import 'package:bite_food_delivery/features/authentication/pages/signup_screen.dart';
-import 'package:bite_food_delivery/features/authentication/widgets/auth_social_button.dart';
-import 'package:bite_food_delivery/features/authentication/widgets/auth_text_field.dart';
-import 'package:bite_food_delivery/features/onboarding/bloc/first_time_launch_cubit.dart';
-import 'package:bite_food_delivery/features/onboarding/pages/onboarding_screen.dart';
-import 'package:bite_food_delivery/features/onboarding/pages/splash_screen.dart';
-import 'package:bite_food_delivery/features/onboarding/widgets/onboarding_page_indicator.dart';
-import 'package:bite_food_delivery/features/onboarding/widgets/onboarding_slide.dart';
-import 'package:bite_food_delivery/features/onboarding/widgets/splash_logo.dart';
+import 'package:bite_food_delivery/core/storage/storage_helper.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/forgot_password_form_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/login_form_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/remember_me_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/signup_form_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/user_auth_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/states/user_auth_state.dart';
+import 'package:bite_food_delivery/features/authentication/domain/entity/user_entity.dart';
+import 'package:bite_food_delivery/features/authentication/domain/usecases/auth_usecases.dart';
+import 'package:bite_food_delivery/features/authentication/presentation/pages/forgot_password_screen.dart';
+import 'package:bite_food_delivery/features/authentication/presentation/pages/login_screen.dart';
+import 'package:bite_food_delivery/features/authentication/presentation/pages/signup_screen.dart';
+import 'package:bite_food_delivery/features/authentication/presentation/widgets/auth_social_button.dart';
+import 'package:bite_food_delivery/features/authentication/presentation/widgets/auth_text_field.dart';
+import 'package:bite_food_delivery/core/bloc/cubit/onboarding_cubit.dart';
+import 'package:bite_food_delivery/features/onboarding/presentation/pages/onboarding_screen.dart';
+import 'package:bite_food_delivery/features/splash/presentation/pages/splash_screen.dart';
+import 'package:bite_food_delivery/features/onboarding/presentation/widgets/onboarding_page_indicator.dart';
+import 'package:bite_food_delivery/features/onboarding/presentation/widgets/onboarding_slide.dart';
+import 'package:bite_food_delivery/features/splash/presentation/widgets/splash_logo.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:bite_food_delivery/widgets/app_primary_button.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,37 +31,52 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bite_food_delivery/core/utils/shared_preference_functions.dart';
+import 'support/test_doubles.dart';
 
 class TestUserAuthCubit extends UserAuthCubit {
-  TestUserAuthCubit() : super(autoCheck: false);
+  TestUserAuthCubit._(StubAuthRepository repo)
+    : super(
+        repository: repo,
+        login: LoginUsecase(repo),
+        logout: LogoutUsecase(repo),
+        register: RegisterUsecase(repo),
+        checkAuthStatus: CheckAuthStatusUsecase(repo),
+        resetPassword: ResetPasswordUsecase(repo),
+        confirmResetPassword: ConfirmResetPasswordUsecase(repo),
+        updateProfile: UpdateProfileUsecase(repo),
+        deleteAddress: DeleteUserAddressUsecase(repo),
+        signInWithGoogle: SignInWithGoogleUsecase(repo),
+        autoCheck: false,
+      );
+  factory TestUserAuthCubit() => TestUserAuthCubit._(StubAuthRepository());
 
   String? lastLoginEmail;
   String? lastLoginPassword;
-  UserModel? lastRegisteredUser;
+  UserEntity? lastRegisteredUser;
   String? lastResetEmail;
 
   @override
   Future<void> login(String email, String password) async {
     lastLoginEmail = email;
     lastLoginPassword = password;
-    emit(UserLoggedIn(UserModel(fullName: 'Test User', email: email)));
+    emit(UserAuthState.loggedIn(UserEntity(fullName: 'Test User', email: email)));
   }
 
   @override
-  Future<void> register(UserModel user) async {
+  Future<void> register(UserEntity user) async {
     lastRegisteredUser = user;
-    emit(const UserCreated());
+    emit(const UserAuthState.created());
   }
 
   @override
   Future<void> resetPassword(String email) async {
     lastResetEmail = email;
-    emit(const UserAuthInitial());
+    emit(const UserAuthState.initial());
   }
 }
 
 late SharedPreferences testPrefs;
+late StorageHelper testStorage;
 
 Widget buildAuthHarness({
   required Widget child,
@@ -69,7 +87,7 @@ Widget buildAuthHarness({
   Size size = const Size(390, 844),
   UserAuthCubit? authCubit,
   RememberMeCubit? rememberMeCubit,
-  FirstTimeLaunchCubit? firstTimeCubit,
+  OnboardingCubit? onboardingCubit,
 }) {
   return ScreenUtilInit(
     designSize: const Size(375, 812),
@@ -80,10 +98,10 @@ Widget buildAuthHarness({
           value: authCubit ?? TestUserAuthCubit(),
         ),
         BlocProvider<RememberMeCubit>.value(
-          value: rememberMeCubit ?? RememberMeCubit(testPrefs),
+          value: rememberMeCubit ?? RememberMeCubit(testStorage),
         ),
-        BlocProvider<FirstTimeLaunchCubit>.value(
-          value: firstTimeCubit ?? FirstTimeLaunchCubit(),
+        BlocProvider<OnboardingCubit>.value(
+          value: onboardingCubit ?? OnboardingCubit(testStorage),
         ),
       ],
       child: MediaQuery(
@@ -127,7 +145,8 @@ void main() {
       'isRememberMe': false,
     });
     testPrefs = await SharedPreferences.getInstance();
-    await initSharedPreferences();
+    testStorage = StorageHelper(preferences: testPrefs);
+    await testStorage.init();
   });
 
   group('Onboarding & Splash Screens', () {

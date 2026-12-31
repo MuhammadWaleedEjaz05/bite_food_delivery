@@ -1,18 +1,24 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/features/orders/models/order_model.dart';
-import 'package:bite_food_delivery/features/payments/models/credit_card_model.dart';
-import 'package:bite_food_delivery/features/restaurants/bloc/restaurants_cubit.dart';
-import 'package:bite_food_delivery/features/reviews/bloc/rating_and_review_cubit.dart';
-import 'package:bite_food_delivery/features/reviews/bloc/rating_and_review_state.dart';
-import 'package:bite_food_delivery/features/reviews/bloc/review_editor_cubit.dart';
-import 'package:bite_food_delivery/features/reviews/models/rating_and_review_model.dart';
-import 'package:bite_food_delivery/features/reviews/pages/my_reviews_screen.dart';
-import 'package:bite_food_delivery/features/reviews/pages/review_screen.dart';
-import 'package:bite_food_delivery/features/reviews/widgets/review_card.dart';
-import 'package:bite_food_delivery/features/reviews/widgets/star_rating_bar.dart';
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/features/orders/domain/entity/order_entity.dart';
+import 'package:bite_food_delivery/features/payments/domain/entity/credit_card_entity.dart';
+import 'package:bite_food_delivery/features/restaurants/bloc/cubit/restaurants_cubit.dart';
+import 'package:bite_food_delivery/features/reviews/bloc/cubit/rating_and_review_cubit.dart';
+import 'package:bite_food_delivery/features/reviews/bloc/states/rating_and_review_state.dart';
+import 'package:bite_food_delivery/features/reviews/bloc/cubit/review_editor_cubit.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:bite_food_delivery/features/reviews/data/models/rating_and_review_model.dart';
+import 'package:bite_food_delivery/features/reviews/domain/entity/rating_and_review_entity.dart';
+import 'package:bite_food_delivery/features/reviews/domain/repository/review_repository.dart';
+import 'package:bite_food_delivery/features/reviews/domain/usecases/review_usecases.dart';
+import 'package:dartz/dartz.dart';
+import 'package:bite_food_delivery/features/reviews/presentation/pages/my_reviews_screen.dart';
+import 'package:bite_food_delivery/features/reviews/presentation/pages/review_screen.dart';
+import 'package:bite_food_delivery/features/reviews/presentation/widgets/review_card.dart';
+import 'package:bite_food_delivery/features/reviews/presentation/widgets/star_rating_bar.dart';
 import 'package:bite_food_delivery/widgets/app_primary_button.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,32 +28,57 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'catalog_state_test.dart' as fixtures;
+import 'support/test_doubles.dart';
+
+class _FailingReviewRepository implements ReviewRepository {
+  @override
+  String? get currentUserId => 'user-1';
+  @override
+  Future<Either<Failures, List<RatingAndReviewEntity>>> fetchReviews(
+    String userId,
+  ) async => const Right([]);
+  @override
+  Future<Either<Failures, RatingAndReviewEntity>> submitReview(
+    RatingAndReviewEntity review,
+  ) async => const Left(DatabaseFailure('submit denied'));
+}
 
 class FakeReviewsCubit extends RatingAndReviewCubit {
-  final List<RatingAndReviewModel> items;
+  final List<RatingAndReviewEntity> items;
 
-  FakeReviewsCubit({List<RatingAndReviewModel>? items})
-    : items = items != null ? List.of(items) : <RatingAndReviewModel>[] {
-    emit(RatingAndReviewLoaded(this.items));
+  FakeReviewsCubit._(
+    StubReviewRepository repo, {
+    List<RatingAndReviewEntity>? items,
+  }) : items = items != null ? List.of(items) : <RatingAndReviewEntity>[],
+       super(
+         fetchReviews: FetchReviewsUsecase(repo),
+         submitReview: SubmitReviewUsecase(repo),
+         currentUserId: () => repo.currentUserId,
+       ) {
+    emit(RatingAndReviewState.loaded(this.items));
   }
 
+  factory FakeReviewsCubit({List<RatingAndReviewEntity>? items}) =>
+      FakeReviewsCubit._(StubReviewRepository(), items: items);
+
   @override
-  Future<void> submitReviews(
-    RatingAndReviewModel review,
+  Future<String?> submitReviews(
+    RatingAndReviewEntity review,
     RestaurantsCubit restaurantCubit,
   ) async {
     items.add(review);
-    emit(RatingAndReviewAdded(review));
-    emit(RatingAndReviewLoaded(List.unmodifiable(items)));
+    emit(RatingAndReviewState.added(review));
+    emit(RatingAndReviewState.loaded(List.unmodifiable(items)));
+    return null;
   }
 
   @override
   Future<void> fetchReviews(String userId) async {
-    emit(RatingAndReviewLoaded(List.unmodifiable(items)));
+    emit(RatingAndReviewState.loaded(List.unmodifiable(items)));
   }
 }
 
-final testOrder = OrderModel(
+final testOrder = OrderEntity(
   orderId: 'order-12345678',
   userId: 'user-1',
   restaurantId: '1',
@@ -60,7 +91,7 @@ final testOrder = OrderModel(
   isPaid: true,
 );
 
-final sampleReview = RatingAndReviewModel(
+final sampleReview = RatingAndReviewEntity(
   userId: 'user-1',
   orderId: 'order-12345678',
   restaurantId: '1',
@@ -72,7 +103,7 @@ final sampleReview = RatingAndReviewModel(
 
 Future<void> pumpReviewScreen(
   WidgetTester tester, {
-  OrderModel? order,
+  OrderEntity? order,
   String locale = 'en',
   double scale = 1,
   double width = 375,
@@ -85,7 +116,7 @@ Future<void> pumpReviewScreen(
   addTearDown(tester.view.resetDevicePixelRatio);
 
   final rCubit = reviewsCubit ?? FakeReviewsCubit();
-  final restaurants = RestaurantsCubit(
+  final restaurants = buildTestRestaurantsCubit(
     fixtures.FakeRestaurants()..items = [fixtures.restaurant],
   );
   addTearDown(rCubit.close);
@@ -121,7 +152,7 @@ Future<void> pumpReviewScreen(
 
 Future<void> pumpMyReviewsScreen(
   WidgetTester tester, {
-  List<RatingAndReviewModel>? reviews,
+  List<RatingAndReviewEntity>? reviews,
   String locale = 'en',
   double scale = 1,
   double width = 375,
@@ -133,7 +164,7 @@ Future<void> pumpMyReviewsScreen(
   addTearDown(tester.view.resetDevicePixelRatio);
 
   final rCubit = FakeReviewsCubit(items: List.of(reviews ?? [sampleReview]));
-  final restaurants = RestaurantsCubit(
+  final restaurants = buildTestRestaurantsCubit(
     fixtures.FakeRestaurants()..items = [fixtures.restaurant],
   );
   addTearDown(rCubit.close);
@@ -168,8 +199,8 @@ Future<void> pumpMyReviewsScreen(
 }
 
 void main() {
-  test('RatingAndReviewModel serialization, deserialization, copyWith', () {
-    final json = sampleReview.toJson();
+  test('RatingAndReviewEntity serialization, deserialization, copyWith', () {
+    final json = RatingAndReviewModel.fromEntity(sampleReview).toJson();
     expect(json['userId'], 'user-1');
     expect(json['orderId'], 'order-12345678');
     expect(json['restaurantId'], '1');
@@ -177,7 +208,7 @@ void main() {
     expect(json['restaurantRating'], 5.0);
     expect(json['reviewText'], 'Food arrived piping hot and was delicious!');
 
-    final parsed = RatingAndReviewModel.fromJson(json);
+    final parsed = RatingAndReviewModel.fromJson(json).toEntity();
     expect(parsed.orderId, sampleReview.orderId);
     expect(parsed.orderRating, 4.5);
     expect(parsed.restaurantRating, 5.0);
@@ -185,6 +216,13 @@ void main() {
     final copy = sampleReview.copyWith(reviewText: 'Updated text');
     expect(copy.reviewText, 'Updated text');
     expect(copy.orderRating, 4.5);
+
+    final now = DateTime.utc(2026, 12, 31, 8, 30);
+    final withTimestamp = RatingAndReviewModel.fromJson({
+      ...json,
+      'createdAt': Timestamp.fromDate(now),
+    }).toEntity();
+    expect(withTimestamp.createdAt?.toUtc(), now);
   });
 
   test('ReviewEditorCubit state updates', () {
@@ -202,6 +240,28 @@ void main() {
     cubit.setComment('Great burger');
     expect(cubit.state.comment, 'Great burger');
     cubit.close();
+  });
+
+  test('ReviewEditorCubit reports failure instead of false success', () async {
+    final reviewsCubit = buildTestReviewCubit(
+      repository: _FailingReviewRepository(),
+    );
+    final restaurants = buildTestRestaurantsCubit(
+      fixtures.FakeRestaurants()..items = [fixtures.restaurant],
+    );
+    final editor = ReviewEditorCubit();
+    addTearDown(reviewsCubit.close);
+    addTearDown(restaurants.close);
+    addTearDown(editor.close);
+
+    final ok = await editor.submit(
+      order: testOrder,
+      reviewsCubit: reviewsCubit,
+      restaurantsCubit: restaurants,
+    );
+    expect(ok, isFalse);
+    expect(editor.state.isSuccess, isFalse);
+    expect(editor.state.errorMessage, 'submit denied');
   });
 
   testWidgets('StarRatingBar taps update rating', (tester) async {

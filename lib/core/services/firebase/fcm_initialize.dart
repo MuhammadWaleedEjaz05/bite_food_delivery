@@ -1,6 +1,6 @@
+import 'package:bite_food_delivery/core/di/di_imports.dart';
 import 'package:bite_food_delivery/core/services/firebase/firebase_auth_conn.dart';
-import 'package:bite_food_delivery/core/services/firebase/firebase_db_conn.dart';
-import 'package:bite_food_delivery/core/utils/shared_preference_functions.dart';
+import 'package:bite_food_delivery/core/storage/storage_helper.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -9,21 +9,38 @@ import 'package:timezone/data/latest_all.dart' as tz;
 
 FirebaseMessaging messaging = FirebaseMessaging.instance;
 
+@pragma('vm:entry-point')
 Future<void> firebaseBackgroundMessageHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
 }
 
-Future<void> _saveTokenToFirestore(String? token) async {
+bool _fcmListenersInitialized = false;
+
+Future<void> _saveTokenToFirestore(
+  FirebaseFirestore database,
+  String? token,
+) async {
   if (token == null) return;
   final user = getCurrentUser();
   if (user == null) return;
-  await getCollection(
-    'UsersDB',
-  ).doc(user.uid).set({"token": token}, SetOptions(merge: true));
+  await database
+      .collection('UsersDB')
+      .doc(user.uid)
+      .set({'token': token}, SetOptions(merge: true));
 }
 
-Future<void> initializeFCM() async {
+Future<void> saveFcmToken({FirebaseFirestore? database}) async {
   try {
+    final db = database ?? FirebaseFirestore.instance;
+    // ignore: deprecated_member_use
+    final tokenFCM = await messaging.getToken();
+    await _saveTokenToFirestore(db, tokenFCM);
+  } catch (_) {}
+}
+
+Future<void> initializeFCM({FirebaseFirestore? database}) async {
+  try {
+    final db = database ?? FirebaseFirestore.instance;
     await messaging.requestPermission(
       alert: true,
       announcement: false,
@@ -37,11 +54,14 @@ Future<void> initializeFCM() async {
     // installation IDs; migrate the backend contract before changing this.
     // ignore: deprecated_member_use
     final tokenFCM = await messaging.getToken();
-    await _saveTokenToFirestore(tokenFCM);
-    // ignore: deprecated_member_use
-    messaging.onTokenRefresh.listen((newToken) async {
-      await _saveTokenToFirestore(newToken);
-    });
+    await _saveTokenToFirestore(db, tokenFCM);
+    if (!_fcmListenersInitialized) {
+      _fcmListenersInitialized = true;
+      // ignore: deprecated_member_use
+      messaging.onTokenRefresh.listen((newToken) async {
+        await _saveTokenToFirestore(db, newToken);
+      });
+    }
   } catch (_) {}
 }
 
@@ -51,8 +71,11 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  bool _initialized = false;
 
   Future<void> initialize() async {
+    if (_initialized) return;
+    _initialized = true;
     tz.initializeTimeZones();
     const darwin = DarwinInitializationSettings(
       requestAlertPermission: true,
@@ -72,8 +95,9 @@ class NotificationService {
   }
 
   void _handleForegroundMessage(RemoteMessage message) async {
-    final areNotificationsEnabled =
-        getFromSharedPreferencebool('areNotificationsEnabled') ?? true;
+    final areNotificationsEnabled = Di.sl.isRegistered<StorageHelper>()
+        ? await Di.sl<StorageHelper>().getNotificationsEnabled()
+        : true;
     if (!areNotificationsEnabled) return;
 
     final notification = message.notification;
@@ -106,4 +130,3 @@ class NotificationService {
     );
   }
 }
-

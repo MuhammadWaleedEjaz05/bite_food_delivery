@@ -6,20 +6,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/app/routes/catalog_routes.dart';
-import 'package:bite_food_delivery/core/di/di.dart';
+import 'package:bite_food_delivery/routes/catalog_routes.dart';
+import 'package:bite_food_delivery/core/di/di_imports.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
-import 'package:bite_food_delivery/features/restaurants/pages/restaurant_screen.dart';
-import 'package:bite_food_delivery/features/restaurants/bloc/restaurant_menu_cubit.dart';
-import 'package:bite_food_delivery/features/food_items/pages/food_item_screen.dart';
-import 'package:bite_food_delivery/features/food_items/bloc/food_details_cubit.dart';
-import 'package:bite_food_delivery/features/food_items/models/food_detail_arguments.dart';
-import 'package:bite_food_delivery/features/favourites/bloc/favourite_cubit.dart';
+import 'package:bite_food_delivery/features/restaurants/presentation/pages/restaurant_screen.dart';
+import 'package:bite_food_delivery/features/food_items/presentation/pages/food_item_screen.dart';
+import 'package:bite_food_delivery/features/food_items/bloc/cubit/food_details_cubit.dart';
+import 'package:bite_food_delivery/features/food_items/domain/entity/food_detail_arguments.dart';
 import 'package:bite_food_delivery/widgets/app_primary_button.dart';
 import 'package:bite_food_delivery/widgets/app_food_card.dart';
 import 'support/catalog_fixtures.dart';
+import 'support/test_doubles.dart';
 import 'catalog_state_test.dart' as fixtures;
 
 Future<RecordingCartWriter> pumpCatalog(
@@ -37,11 +36,11 @@ Future<RecordingCartWriter> pumpCatalog(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final writer = RecordingCartWriter();
-  final menu = RestaurantMenuCubit(
+  final menu = buildTestRestaurantMenuCubit(
     fixtures.restaurant.copyWith(isOpen: !closed),
     repository ?? MemoryFoodRepository(),
   );
-  final detail = FoodDetailsCubit(
+  final detail = buildTestFoodDetailsCubit(
     FoodDetailArguments(
       item: dish,
       restaurantName: 'Bite Kitchen',
@@ -50,7 +49,7 @@ Future<RecordingCartWriter> pumpCatalog(
     writer,
     () => 'user',
   );
-  final favourites = FavouriteCubit(MemoryFavouritesRepository());
+  final favourites = buildTestFavouriteCubit(MemoryFavouritesRepository());
   addTearDown(menu.close);
   addTearDown(detail.close);
   addTearDown(favourites.close);
@@ -93,7 +92,7 @@ void main() {
     await Di.sl.reset();
     final writer = RecordingCartWriter();
     Di.sl.registerFactoryParam<FoodDetailsCubit, FoodDetailArguments, void>(
-      (args, _) => FoodDetailsCubit(args, writer, () => 'user'),
+      (args, _) => buildTestFoodDetailsCubit(args, writer, () => 'user'),
     );
     addTearDown(Di.sl.reset);
     await pumpCatalog(tester);

@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:bite_food_delivery/core/extensions/theme_extensions.dart';
+import 'package:bite_food_delivery/core/extensions/theme_extension.dart';
 
 class AppNetworkImage extends StatelessWidget {
   const AppNetworkImage({
@@ -23,7 +23,8 @@ class AppNetworkImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uri = Uri.tryParse(url);
+    final trimmedUrl = url.trim();
+    final uri = Uri.tryParse(trimmedUrl);
     final valid =
         uri != null &&
         (uri.scheme == 'https' || uri.scheme == 'http') &&
@@ -36,7 +37,7 @@ class AppNetworkImage extends StatelessWidget {
         height: height,
         child: valid
             ? CachedNetworkImage(
-                imageUrl: url,
+                imageUrl: trimmedUrl,
                 width: width,
                 height: height,
                 fit: fit,

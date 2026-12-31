@@ -1,56 +1,58 @@
 import 'dart:async';
-import 'package:bite_food_delivery/features/food_items/models/food_item_model.dart';
+import 'package:bite_food_delivery/features/food_items/domain/entity/food_item_entity.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:bite_food_delivery/core/models/coordinates.dart';
-import 'package:bite_food_delivery/features/restaurants/data/restaurant_dto.dart';
-import 'package:bite_food_delivery/features/restaurants/bloc/restaurant_menu_cubit.dart';
-import 'package:bite_food_delivery/features/food_items/bloc/food_details_cubit.dart';
-import 'package:bite_food_delivery/features/food_items/models/food_detail_arguments.dart';
-import 'package:bite_food_delivery/features/cart/models/cart_item_model.dart';
+import 'package:bite_food_delivery/features/restaurants/data/models/restaurant_model.dart';
+import 'package:bite_food_delivery/features/food_items/bloc/states/food_details_state.dart';
+import 'package:bite_food_delivery/features/food_items/domain/entity/food_detail_arguments.dart';
+import 'package:bite_food_delivery/features/cart/data/models/cart_item_model.dart';
+import 'package:bite_food_delivery/features/cart/domain/entity/cart_item_entity.dart';
 import 'catalog_state_test.dart' as home;
 import 'support/catalog_fixtures.dart';
+import 'support/test_doubles.dart';
 
 void main() {
   test('structured flavours preserve labels containing commas', () {
-    const one = CartItemModel(
+    const one = CartItemEntity(
       productID: 'dish',
       product: dish,
       quantity: 1,
       selectedFlavors: ['Smoky, Spicy'],
     );
-    const two = CartItemModel(
+    const two = CartItemEntity(
       productID: 'dish',
       product: dish,
       quantity: 1,
       selectedFlavors: ['Smoky', 'Spicy'],
     );
     expect(one.configurationID, isNot(two.configurationID));
-    expect(CartItemModel.fromJson(one.toJson()).selectedFlavors, [
-      'Smoky, Spicy',
-    ]);
+    final decoded = CartItemModel.fromJson(
+      CartItemModel.fromEntity(one).toJson(),
+    ).toEntity();
+    expect(decoded.selectedFlavors, ['Smoky, Spicy']);
   });
   test(
     'restaurant DTO reads both legacy coordinate formats and retains metadata',
     () {
-      final data = RestaurantDto.encode(
+      final data = RestaurantModel.fromEntity(
         home.restaurant.copyWith(
           description: 'Description',
           geoLocation: const Coordinates(24.8, 67.1),
         ),
-      );
+      ).toJson();
       expect(data['geoLocation'], isA<GeoPoint>());
-      expect(RestaurantDto.decode(data).description, 'Description');
+      expect(RestaurantModel.fromJson(data).toEntity().description, 'Description');
       expect(
-        RestaurantDto.decode(data).geoLocation,
+        RestaurantModel.fromJson(data).toEntity().geoLocation,
         const Coordinates(24.8, 67.1),
       );
       data['geoLocation'] = {'latitude': 24.8, 'longitude': 67.1};
       expect(
-        RestaurantDto.decode(data).geoLocation,
+        RestaurantModel.fromJson(data).toEntity().geoLocation,
         const Coordinates(24.8, 67.1),
       );
-      expect(RestaurantDto.decode(data).isOpen, isTrue);
+      expect(RestaurantModel.fromJson(data).toEntity().isOpen, isTrue);
     },
   );
   test(
@@ -62,8 +64,8 @@ void main() {
           dish.copyWith(id: 'side', category: 'Sides'),
           dish.copyWith(id: 'other', restaurantId: '2'),
         ];
-      final first = RestaurantMenuCubit(home.restaurant, repository);
-      final second = RestaurantMenuCubit(home.restaurant, repository);
+      final first = buildTestRestaurantMenuCubit(home.restaurant, repository);
+      final second = buildTestRestaurantMenuCubit(home.restaurant, repository);
       addTearDown(first.close);
       addTearDown(second.close);
       await first.load();
@@ -83,8 +85,8 @@ void main() {
   );
   test('menu load can complete after its route is closed', () async {
     final repository = MemoryFoodRepository()
-      ..pending = Completer<List<FoodItemModel>>();
-    final cubit = RestaurantMenuCubit(home.restaurant, repository);
+      ..pending = Completer<List<FoodItemEntity>>();
+    final cubit = buildTestRestaurantMenuCubit(home.restaurant, repository);
     final load = cubit.load();
     await cubit.close();
     repository.pending!.complete([dish]);
@@ -94,7 +96,7 @@ void main() {
     'food options and quantity are validated and captured in cart command',
     () async {
       final writer = RecordingCartWriter();
-      final cubit = FoodDetailsCubit(
+      final cubit = buildTestFoodDetailsCubit(
         const FoodDetailArguments(item: dish, restaurantName: 'Bite'),
         writer,
         () => 'user',
@@ -119,12 +121,12 @@ void main() {
   );
   test('guest and unavailable orders never reach the cart writer', () async {
     final writer = RecordingCartWriter();
-    final guest = FoodDetailsCubit(
+    final guest = buildTestFoodDetailsCubit(
       const FoodDetailArguments(item: dish, restaurantName: 'Bite'),
       writer,
       () => null,
     );
-    final closed = FoodDetailsCubit(
+    final closed = buildTestFoodDetailsCubit(
       const FoodDetailArguments(
         item: dish,
         restaurantName: 'Bite',
@@ -143,7 +145,7 @@ void main() {
   });
   test('food submission is single-flight and failure is recoverable', () async {
     final writer = RecordingCartWriter()..pending = Completer<void>();
-    final cubit = FoodDetailsCubit(
+    final cubit = buildTestFoodDetailsCubit(
       const FoodDetailArguments(item: dish, restaurantName: 'Bite'),
       writer,
       () => 'user',
@@ -168,7 +170,7 @@ void main() {
   test(
     'cart configurations are distinct and legacy document IDs survive edits',
     () {
-      const regular = CartItemModel(
+      const regular = CartItemEntity(
         productID: 'dish',
         product: dish,
         quantity: 1,
@@ -182,11 +184,16 @@ void main() {
         isNot(regular.copyWith(selectedSize: 'Large').configurationID),
       );
       final legacy = CartItemModel.fromJson({
-        ...regular.toJson(),
+        ...CartItemModel.fromEntity(regular).toJson(),
         'lineID': 'legacy-doc',
-      });
+      }).toEntity();
       expect(legacy.copyWith(quantity: 2).documentID, 'legacy-doc');
-      expect(CartItemModel.fromJson(legacy.toJson()).documentID, 'legacy-doc');
+      expect(
+        CartItemModel.fromJson(
+          CartItemModel.fromEntity(legacy).toJson(),
+        ).toEntity().documentID,
+        'legacy-doc',
+      );
     },
   );
 }

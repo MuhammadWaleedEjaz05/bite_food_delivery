@@ -1,12 +1,10 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
-import 'package:bite_food_delivery/features/categories/bloc/categories_cubit.dart';
-import 'package:bite_food_delivery/features/categories/models/category_model.dart';
-import 'package:bite_food_delivery/features/categories/pages/all_category_screen.dart';
-import 'package:bite_food_delivery/features/categories/widgets/category_bento_card.dart';
-import 'package:bite_food_delivery/features/restaurants/bloc/restaurants_cubit.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
+import 'package:bite_food_delivery/features/categories/domain/entity/category_entity.dart';
+import 'package:bite_food_delivery/features/categories/presentation/pages/all_category_screen.dart';
+import 'package:bite_food_delivery/features/categories/presentation/widgets/category_bento_card.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -15,18 +13,19 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'catalog_state_test.dart' as fixtures;
+import 'support/test_doubles.dart';
 
 const _sampleCategories = [
-  CategoryModel(categoryID: 'c1', categoryName: 'Chinese', categoryImage: ''),
-  CategoryModel(categoryID: 'c2', categoryName: 'Desserts', categoryImage: ''),
-  CategoryModel(categoryID: 'c3', categoryName: 'Fast Food', categoryImage: ''),
-  CategoryModel(categoryID: 'c4', categoryName: 'Drinks', categoryImage: ''),
-  CategoryModel(categoryID: 'c5', categoryName: 'Pakistani', categoryImage: ''),
+  CategoryEntity(categoryID: 'c1', categoryName: 'Chinese', categoryImage: ''),
+  CategoryEntity(categoryID: 'c2', categoryName: 'Desserts', categoryImage: ''),
+  CategoryEntity(categoryID: 'c3', categoryName: 'Fast Food', categoryImage: ''),
+  CategoryEntity(categoryID: 'c4', categoryName: 'Drinks', categoryImage: ''),
+  CategoryEntity(categoryID: 'c5', categoryName: 'Pakistani', categoryImage: ''),
 ];
 
 Future<void> _pumpCategories(
   WidgetTester tester, {
-  List<CategoryModel> categories = _sampleCategories,
+  List<CategoryEntity> categories = _sampleCategories,
   bool fails = false,
   double width = 375,
   double height = 812,
@@ -39,12 +38,12 @@ Future<void> _pumpCategories(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
-  final catCubit = CategoriesCubit(
+  final catCubit = buildTestCategoriesCubit(
     fixtures.FakeCategories()
       ..items = categories
       ..fails = fails,
   );
-  final restCubit = RestaurantsCubit(
+  final restCubit = buildTestRestaurantsCubit(
     fixtures.FakeRestaurants()..items = [fixtures.restaurant],
   );
   addTearDown(catCubit.close);

@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
-import 'package:bite_food_delivery/features/faq/pages/faq_screen.dart';
-import 'package:bite_food_delivery/features/faq/widgets/faq_tile.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
+import 'package:bite_food_delivery/features/faq/presentation/pages/faq_screen.dart';
+import 'package:bite_food_delivery/features/faq/presentation/widgets/faq_tile.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

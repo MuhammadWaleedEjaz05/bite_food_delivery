@@ -152,42 +152,33 @@
 
 ## 🏗 Architecture
 
-The app follows a **clean, feature-first architecture** with the **BLoC/Cubit pattern** for state management. Each feature module encapsulates its own pages, cubits, models, and widgets.
+The app follows **feature-first Clean Architecture** (matching the `PitchCommands` layout) with `flutter_bloc`/Cubit, `dartz` (`Either<Failures, T>`), `freezed` immutable states/models, and `get_it` dependency injection.
 
 ```
-┌───────────────────────────────────────────────────┐
-│                   Presentation                    │
-│         (Pages · Shared Widgets · Themes)         │
-├───────────────────────────────────────────────────┤
-│                State Management                   │
-│            (26 Cubits / BLoC Pattern)             │
-├───────────────────────────────────────────────────┤
-│                   Data Layer                      │
-│       (11 Models · Firebase · Stripe · Maps)      │
-└───────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────────┐
+│                     Presentation                      │
+│  (pages · sections · widgets · constants · AppTheme)  │
+├───────────────────────────────────────────────────────┤
+│                         BLoC                          │
+│         (cubit · states using Freezed unions)         │
+├───────────────────────────────────────────────────────┤
+│                        Domain                         │
+│     (entity · repository interfaces · usecases)       │
+├───────────────────────────────────────────────────────┤
+│                         Data                          │
+│  (datasources · Freezed/JSON models · repository impl)│
+└───────────────────────────────────────────────────────┘
 ```
 
-### Feature Modules (19)
+### Feature Modules (22)
 
 | Domain | Features |
 |--------|----------|
-| **Core Flow** | `home` · `restaurants` · `food_items` · `categories` · `search` |
-| **Commerce** | `cart` · `checkout` · `payment` · `order_management_and_history` |
-| **User** | `authentication` · `profile` · `address_management` · `favourites` |
-| **Engagement** | `notifications` · `rating_and_reviews` · `faq_help_support` |
-| **System** | `settings` · `splash_and_onboarding` · `app_update` |
-
-### State Management — 26 Cubits
-
-| Category | Cubits |
-|----------|--------|
-| **Auth** | `UserAuthCubit` · `RememberMeCubit` |
-| **Shopping** | `RestaurantsCubit` · `FilterRestaurantsCubit` · `CategoriesCubit` · `CategorySelectionCubit` · `FoodItemCubit` · `SizeAndFlavourSelectionCubit` |
-| **Cart & Orders** | `CartCubit` · `OrderCubit` |
-| **Payments** | `PaymentCubit` · `PaymentMethodSelectorCubit` · `CreditCardCubit` · `CreditCardTypeSelectorCubit` |
-| **User Data** | `AddressCubit` · `MapLocationCubit` · `FavouriteCubit` · `RecentSearchesCubit` |
-| **Engagement** | `NotificationsCubit` · `RatingAndReviewCubit` · `RatingChangeCubit` |
-| **UI / System** | `BottomNavigationSelectorCubit` · `SettingsCubit` · `FirstTimeLaunchCubit` · `UpdateCheckCubit` · `PhoneCallCubit` |
+| **Core Flow** | `home` · `dashboard` · `restaurants` · `food_items` · `categories` · `catalog` · `discovery` |
+| **Commerce** | `cart` · `checkout` · `payments` · `orders` |
+| **User** | `authentication` · `profile` · `addresses` · `favourites` |
+| **Engagement** | `notifications` · `reviews` · `faq` |
+| **System** | `settings` · `onboarding` · `splash` · `app_update` |
 
 ---
 
@@ -216,72 +207,38 @@ The app follows a **clean, feature-first architecture** with the **BLoC/Cubit pa
 
 ```
 lib/
-├── main.dart                         # App entry point & initialization
+├── main.dart                         # Thin forwarding shim exporting App & main()
 ├── firebase_options.dart             # Firebase platform configurations
 │
-├── app/                              # App-level routing, theme, providers & constants
-│   ├── theme/                        # Light/Dark AppTheme and typography tokens
-│   ├── routes/                       # Router definitions & route scopes
-│   ├── constants/                    # Stripe and app-wide constants
-│   └── bloc_providers.dart           # Root BlocProvider tree
+├── app/                              # App shell, themes & constants
+│   ├── main.dart                     # Real entry point & bootstrap
+│   ├── app.dart                      # Root MaterialApp.router & BlocProviders
+│   ├── constants/                    # AppAssets, AppConstants, FaKeys (incl. Stripe), delegates
+│   └── themes/                       # AppColors, AppTheme (Light/Dark + 7 accents), AppTextStyles
 │
-├── core/                             # Core infrastructure & cross-cutting concerns
-│   ├── di/                           # Dependency injection (GetIt)
+├── core/                             # Shared infrastructure & cross-cutting concerns
+│   ├── bloc/cubit/                   # ThemeCubit, LocaleCubit, OnboardingCubit
+│   ├── di/                           # GetIt DI container (di_imports.dart + part di_container.dart)
+│   ├── errors/                       # Failures & exception types
 │   ├── extensions/                   # Responsive, theme, spacing & currency extensions
-│   ├── services/                     # Firebase & telephony services
-│   └── utils/                        # SharedPreferences & persistence helpers
+│   ├── helpers/                      # ApiResponseHelper, CustomFeedbackHelper, DialogHelper, EnvironmentUtils
+│   ├── initialization/               # AppInitialization startup sequence
+│   ├── models/                       # Shared value objects (Coordinates)
+│   ├── network/                      # ApiExceptions, DioOption, NetworkHelper
+│   ├── services/                     # Firebase (Auth, FCM) & phone_call services
+│   ├── storage/                      # StorageHelper (FlutterSecureStorage + SharedPreferences)
+│   └── usecase/                      # Usecase, StreamUsecase, NoParams
 │
-├── features/                         # Feature-first domain modules (Page -> Section -> Widget)
-│   ├── authentication/               # Login, Signup, Forgot Password, User Auth
-│   ├── home/                         # Home feed with restaurant listings & categories
-│   ├── restaurants/                  # Restaurant details & catalog
-│   ├── food_items/                   # Food item details, sizes & options
-│   ├── categories/                   # Category browsing & filtering
-│   ├── discovery/                    # Unified search & discovery
-│   ├── cart/                         # Cart management & calculations
-│   ├── checkout/                     # Checkout & payments
-│   ├── orders/                       # Order history & live order tracking
-│   ├── addresses/                    # Delivery address management
-│   ├── favourites/                   # User bookmarks & favourites
-│   ├── notifications/                # In-app & push notification handling
-│   ├── reviews/                      # Ratings & reviews
-│   ├── profile/                      # User profile & account details
-│   ├── settings/                     # App settings, language & theme preferences
-│   └── faq/                          # Frequently asked questions & support
+├── features/                         # 22 Clean Architecture feature modules
+│   └── <feature>/
+│       ├── bloc/                     # cubit/ · states/
+│       ├── data/                     # datasources/ · models/ · repository/
+│       ├── domain/                   # entity/ · repository/ · usecases/
+│       └── presentation/             # constants/ · pages/ · sections/ · widgets/
 │
-└── widgets/                          # Global reusable UI primitives (cards, buttons, inputs)
-│   │   ├── cart/                     # Shopping cart management
-│   │   ├── checkout/                 # Checkout flow
-│   │   ├── payment/                  # Stripe payments, card management
-│   │   ├── order_management_and_history/  # Order tracking & history
-│   │   ├── notifications/            # Push notification handling
-│   │   ├── favourites/               # Favourite restaurants & items
-│   │   ├── address_management/       # Address CRUD with Google Maps
-│   │   ├── profile/                  # User profile management
-│   │   ├── rating_and_reviews/       # Restaurant ratings & reviews
-│   │   ├── settings/                 # App settings (theme, language)
-│   │   ├── splash_and_onboarding/    # Splash screen & onboarding flow
-│   │   ├── faq_help_support/         # FAQ section
-│   │   └── app_update/               # Remote config update checking
-│   │
-│   ├── shared/
-│   │   ├── widgets/                  # 16 reusable widgets (BiteAppBar, BiteSearchBar, etc.)
-│   │   └── cubits/                   # Shared cubits (BottomNavigation)
-│   │
-│   ├── services/
-│   │   ├── firebase/                 # Firebase Auth & Firestore connections, FCM setup
-│   │   ├── cubit/                    # Bloc provider list
-│   │   └── phone_call_cubit/         # Phone call service
-│   │
-│   └── routes/
-│       └── page_routes.dart          # 24 named route definitions
-│
-├── assets/
-│   ├── images/                       # App logo & decorative assets
-│   ├── svgs/                         # SVG icons and illustrations
-│   └── animations/                   # Lottie animations (loading, pull-to-refresh)
-│
-└── l10n/                             # Localization ARB files
+├── routes/                           # go_router config, route scopes & navigation helpers
+├── widgets/                          # Global reusable UI primitives
+└── l10n/                             # Localization ARB files (en, ar, de, es, tr, ur)
 ```
 
 ---
@@ -341,7 +298,7 @@ flutter run
 ### Stripe Setup
 
 1. Get your test keys from the [Stripe Dashboard](https://dashboard.stripe.com/)
-2. Pass `--dart-define=STRIPE_PUBLISHABLE_KEY=...` or configure `lib/app/constants/stripe_const.dart`
+2. Pass `--dart-define=STRIPE_PUBLISHABLE_KEY=...` (read via `lib/app/constants/fa_keys.dart`)
 
 ### Google Maps Setup
 
@@ -355,7 +312,7 @@ flutter run
 
 | File | Purpose |
 |------|---------|
-| `lib/app/constants/stripe_const.dart` | Stripe client publishable key configuration |
+| `lib/app/constants/fa_keys.dart` | Stripe `--dart-define` keys & app key constants |
 | `lib/firebase_options.dart` | Firebase platform configurations |
 | `lib/core/services/firebase/fcm_initialize.dart` | FCM & local notification setup |
 | `flutter_launcher_icons.yaml` | App icon generation config |

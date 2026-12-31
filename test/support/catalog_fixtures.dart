@@ -1,13 +1,15 @@
-import 'package:bite_food_delivery/features/cart/domain/cart_repository.dart';
-import 'package:bite_food_delivery/features/cart/models/cart_model.dart';
-import 'package:bite_food_delivery/features/favourites/domain/favourites_repository.dart';
 import 'dart:async';
-import 'package:bite_food_delivery/features/food_items/domain/food_repository.dart';
-import 'package:bite_food_delivery/features/food_items/models/food_item_model.dart';
-import 'package:bite_food_delivery/features/cart/domain/cart_writer.dart';
-import 'package:bite_food_delivery/features/cart/models/cart_item_model.dart';
 
-const dish = FoodItemModel(
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/features/cart/domain/entity/cart_entity.dart';
+import 'package:bite_food_delivery/features/cart/domain/entity/cart_item_entity.dart';
+import 'package:bite_food_delivery/features/cart/domain/repository/cart_repository.dart';
+import 'package:bite_food_delivery/features/favourites/domain/repository/favourites_repository.dart';
+import 'package:bite_food_delivery/features/food_items/domain/entity/food_item_entity.dart';
+import 'package:bite_food_delivery/features/food_items/domain/repository/food_repository.dart';
+import 'package:dartz/dartz.dart';
+
+const dish = FoodItemEntity(
   id: 'dish',
   name: 'Smoky chicken burger',
   category: 'Burgers',
@@ -20,54 +22,100 @@ const dish = FoodItemModel(
 );
 
 class MemoryFoodRepository implements FoodRepository {
-  List<FoodItemModel> items = [dish];
+  List<FoodItemEntity> items = [dish];
   bool fails = false;
   String? requestedRestaurant;
-  Completer<List<FoodItemModel>>? pending;
+  Completer<List<FoodItemEntity>>? pending;
+
   @override
-  Future<List<FoodItemModel>> loadItems({String? restaurantId}) async {
+  Future<Either<Failures, List<FoodItemEntity>>> loadItems({
+    String? restaurantId,
+  }) async {
     requestedRestaurant = restaurantId;
-    if (pending != null) return pending!.future;
-    if (fails) throw StateError('offline');
-    return items;
+    if (pending != null) {
+      try {
+        return Right(await pending!.future);
+      } catch (e) {
+        return Left(DatabaseFailure(e.toString()));
+      }
+    }
+    if (fails) return const Left(DatabaseFailure('offline'));
+    return Right(items);
   }
 }
 
-class RecordingCartWriter implements CartWriter {
-  final List<CartItemModel> items = [];
+class RecordingCartWriter implements CartRepository {
+  final List<CartItemEntity> items = [];
   bool fails = false;
   Completer<void>? pending;
+
   @override
-  Future<void> add({
+  Stream<Either<Failures, CartEntity?>> watch(String userId) =>
+      Stream.value(const Right(null));
+
+  @override
+  Future<Either<Failures, Unit>> add({
     required String userId,
-    required CartItemModel item,
+    required CartItemEntity item,
   }) async {
     items.add(item);
-    if (fails) throw StateError('offline');
-    if (pending != null) await pending!.future;
+    if (fails) return const Left(DatabaseFailure('offline'));
+    if (pending != null) {
+      try {
+        await pending!.future;
+      } catch (e) {
+        return Left(DatabaseFailure(e.toString()));
+      }
+    }
+    return const Right(unit);
   }
-}
 
-class MemoryFavouritesRepository implements FavouritesRepository {
-  final Map<String, Set<String>> users = {};
   @override
-  Stream<Set<String>> watch(String userId) => Stream.value(users[userId] ?? {});
-  @override
-  Future<void> set(String userId, String key, bool selected) async {
-    final keys = users.putIfAbsent(userId, () => {});
-    selected ? keys.add(key) : keys.remove(key);
-  }
-}
-
-class MemoryCartRepository implements CartRepository {
-  @override
-  Stream<CartModel?> watch(String userId) => Stream.value(null);
-  @override
-  Future<void> setQuantity({
+  Future<Either<Failures, Unit>> setQuantity({
     required String userId,
     required String cartId,
     required String lineId,
     required int expectedQuantity,
     required int quantity,
-  }) async {}
+  }) async => const Right(unit);
+}
+
+class MemoryFavouritesRepository implements FavouritesRepository {
+  final Map<String, Set<String>> users = {};
+
+  @override
+  Stream<Either<Failures, Set<String>>> watch(String userId) =>
+      Stream.value(Right(users[userId] ?? {}));
+
+  @override
+  Future<Either<Failures, Unit>> set(
+    String userId,
+    String key,
+    bool selected,
+  ) async {
+    final keys = users.putIfAbsent(userId, () => {});
+    selected ? keys.add(key) : keys.remove(key);
+    return const Right(unit);
+  }
+}
+
+class MemoryCartRepository implements CartRepository {
+  @override
+  Stream<Either<Failures, CartEntity?>> watch(String userId) =>
+      Stream.value(const Right(null));
+
+  @override
+  Future<Either<Failures, Unit>> add({
+    required String userId,
+    required CartItemEntity item,
+  }) async => const Right(unit);
+
+  @override
+  Future<Either<Failures, Unit>> setQuantity({
+    required String userId,
+    required String cartId,
+    required String lineId,
+    required int expectedQuantity,
+    required int quantity,
+  }) async => const Right(unit);
 }

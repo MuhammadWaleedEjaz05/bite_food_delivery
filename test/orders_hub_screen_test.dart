@@ -1,18 +1,23 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/user_auth_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/models/user_model.dart';
-import 'package:bite_food_delivery/features/dashboard/widgets/dashboard_navigation_bar.dart';
-import 'package:bite_food_delivery/features/notifications/bloc/notifications_cubit.dart';
-import 'package:bite_food_delivery/features/orders/bloc/order_cubit.dart';
-import 'package:bite_food_delivery/features/orders/models/order_model.dart';
-import 'package:bite_food_delivery/features/orders/pages/orders_screen.dart';
-import 'package:bite_food_delivery/features/orders/widgets/orders_guest_card.dart';
-import 'package:bite_food_delivery/features/orders/widgets/orders_live_hero_card.dart';
-import 'package:bite_food_delivery/features/payments/models/credit_card_model.dart';
-import 'package:bite_food_delivery/features/restaurants/bloc/restaurants_cubit.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/user_auth_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/states/user_auth_state.dart';
+import 'package:bite_food_delivery/features/authentication/domain/entity/user_entity.dart';
+import 'package:bite_food_delivery/features/authentication/domain/usecases/auth_usecases.dart';
+import 'package:bite_food_delivery/features/dashboard/presentation/widgets/dashboard_navigation_bar.dart';
+import 'package:bite_food_delivery/features/notifications/bloc/cubit/notifications_cubit.dart';
+import 'package:bite_food_delivery/features/notifications/domain/usecases/notification_usecases.dart';
+import 'package:bite_food_delivery/features/orders/bloc/cubit/order_cubit.dart';
+import 'package:bite_food_delivery/features/orders/bloc/states/order_state.dart';
+import 'package:bite_food_delivery/features/orders/domain/entity/order_entity.dart';
+import 'package:bite_food_delivery/features/orders/domain/usecases/order_usecases.dart';
+import 'package:bite_food_delivery/features/orders/presentation/pages/orders_screen.dart';
+import 'package:bite_food_delivery/features/orders/presentation/widgets/orders_guest_card.dart';
+import 'package:bite_food_delivery/features/orders/presentation/widgets/orders_live_hero_card.dart';
+import 'package:bite_food_delivery/features/payments/domain/entity/credit_card_entity.dart';
+import 'package:bite_food_delivery/features/restaurants/bloc/cubit/restaurants_cubit.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -21,18 +26,43 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'catalog_state_test.dart' as fixtures;
+import 'support/test_doubles.dart';
 
 class _FakeNotifications extends NotificationsCubit {
+  _FakeNotifications._(StubNotificationRepository repo)
+    : super(
+        watchNotifications: WatchNotificationsUsecase(repo),
+        addNotification: AddNotificationUsecase(repo),
+        markAsRead: MarkNotificationReadUsecase(repo),
+        markAllAsRead: MarkAllNotificationsReadUsecase(repo),
+        deleteNotification: DeleteNotificationUsecase(repo),
+        repository: repo,
+      );
+  factory _FakeNotifications() =>
+      _FakeNotifications._(StubNotificationRepository());
   @override
-  Future<void> notifyOrderStatusChanged(OrderModel order) async {}
+  Future<void> notifyOrderStatusChanged(OrderEntity order) async {}
 }
 
 class _FakeAuthCubit extends UserAuthCubit {
-  _FakeAuthCubit({bool signedIn = true}) {
+  _FakeAuthCubit._(StubAuthRepository repo, {bool signedIn = true})
+    : super(
+        repository: repo,
+        login: LoginUsecase(repo),
+        logout: LogoutUsecase(repo),
+        register: RegisterUsecase(repo),
+        checkAuthStatus: CheckAuthStatusUsecase(repo),
+        resetPassword: ResetPasswordUsecase(repo),
+        confirmResetPassword: ConfirmResetPasswordUsecase(repo),
+        updateProfile: UpdateProfileUsecase(repo),
+        deleteAddress: DeleteUserAddressUsecase(repo),
+        signInWithGoogle: SignInWithGoogleUsecase(repo),
+        autoCheck: false,
+      ) {
     if (signedIn) {
       emit(
-        const UserLoggedIn(
-          UserModel(
+        const UserAuthState.loggedIn(
+          UserEntity(
             id: 'user-1',
             fullName: 'Sara Khan',
             email: 'sara@example.com',
@@ -41,25 +71,48 @@ class _FakeAuthCubit extends UserAuthCubit {
       );
     }
   }
+  factory _FakeAuthCubit({bool signedIn = true}) =>
+      _FakeAuthCubit._(StubAuthRepository(), signedIn: signedIn);
 
   @override
   Future<void> checkAuthStatus() async {}
 }
 
 class _FakeOrderCubit extends OrderCubit {
-  _FakeOrderCubit({
+  _FakeOrderCubit._(
+    StubOrderRepository repo, {
     required super.notificationsCubit,
-    OrderModel? active,
-    List<OrderModel>? history,
-  }) : _active = active {
-    if (active != null) emit(ActiveOrderUpdated(active));
-    if (history != null) emit(OrderHistoryLoaded(history));
+    OrderEntity? active,
+    List<OrderEntity>? history,
+  }) : _active = active,
+       super(
+         repository: repo,
+         watchActiveOrder: WatchActiveOrderUsecase(repo),
+         watchOrderHistory: WatchOrderHistoryUsecase(repo),
+         getOrderById: GetOrderByIdUsecase(repo),
+         clearOrderHistory: ClearOrderHistoryUsecase(repo),
+         updateOrderStatus: UpdateOrderStatusUsecase(repo),
+         cancelOrder: CancelOrderUsecase(repo),
+         reorderFromHistory: ReorderFromHistoryUsecase(repo),
+       ) {
+    if (active != null) emit(OrderState.activeUpdated(active));
+    if (history != null) emit(OrderState.historyLoaded(history));
   }
+  factory _FakeOrderCubit({
+    required NotificationsCubit notificationsCubit,
+    OrderEntity? active,
+    List<OrderEntity>? history,
+  }) => _FakeOrderCubit._(
+    StubOrderRepository(),
+    notificationsCubit: notificationsCubit,
+    active: active,
+    history: history,
+  );
 
-  final OrderModel? _active;
+  final OrderEntity? _active;
 
   @override
-  OrderModel? get activeOrder => _active;
+  OrderEntity? get activeOrder => _active;
 
   @override
   bool get hasActiveOrder =>
@@ -68,7 +121,7 @@ class _FakeOrderCubit extends OrderCubit {
       _active.orderStatus != OrderStatus.cancelled;
 }
 
-final _activeOrder = OrderModel(
+final _activeOrder = OrderEntity(
   orderId: 'order-12345678',
   userId: 'user-1',
   restaurantId: fixtures.restaurant.id,
@@ -81,7 +134,7 @@ final _activeOrder = OrderModel(
   isPaid: false,
 );
 
-final _pastOrder = OrderModel(
+final _pastOrder = OrderEntity(
   orderId: 'order-87654321',
   userId: 'user-1',
   restaurantId: fixtures.restaurant.id,
@@ -97,8 +150,8 @@ final _pastOrder = OrderModel(
 Future<void> _pumpOrdersHub(
   WidgetTester tester, {
   bool signedIn = true,
-  OrderModel? activeOrder,
-  List<OrderModel>? history,
+  OrderEntity? activeOrder,
+  List<OrderEntity>? history,
   bool withNavBar = false,
   String locale = 'en',
   double scale = 1,
@@ -117,7 +170,7 @@ Future<void> _pumpOrdersHub(
     active: activeOrder,
     history: history,
   );
-  final restaurants = RestaurantsCubit(
+  final restaurants = buildTestRestaurantsCubit(
     fixtures.FakeRestaurants()..items = [fixtures.restaurant],
   )..loadRestaurants();
   addTearDown(notifications.close);

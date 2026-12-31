@@ -1,51 +1,80 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/remember_me_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/user_auth_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/models/user_model.dart';
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/core/storage/storage_helper.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/remember_me_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/user_auth_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/states/user_auth_state.dart';
+import 'package:bite_food_delivery/features/authentication/domain/entity/user_entity.dart';
+import 'package:bite_food_delivery/features/authentication/domain/usecases/auth_usecases.dart';
+import 'package:dartz/dartz.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:bite_food_delivery/app/routes/app_router.dart';
-import 'package:bite_food_delivery/app/routes/app_navigation.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/routes/app_router.dart';
+import 'package:bite_food_delivery/routes/app_navigation.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/core/di/di.dart';
-import 'package:bite_food_delivery/features/catalog/bloc/catalog_route_cubit.dart';
-import 'package:bite_food_delivery/features/catalog/domain/catalog_lookup.dart';
-import 'package:bite_food_delivery/features/dashboard/sections/dashboard_navigation_section.dart';
-import 'package:bite_food_delivery/features/dashboard/widgets/dashboard_navigation_bar.dart';
-import 'package:bite_food_delivery/features/food_items/models/food_item_model.dart';
-import 'package:bite_food_delivery/features/food_items/models/food_detail_arguments.dart';
-import 'package:bite_food_delivery/features/restaurants/models/restaurants_model.dart';
+import 'package:bite_food_delivery/core/di/di_imports.dart';
+import 'package:bite_food_delivery/features/catalog/bloc/states/catalog_route_state.dart';
+import 'package:bite_food_delivery/features/catalog/domain/repository/catalog_repository.dart';
+import 'package:bite_food_delivery/features/dashboard/presentation/sections/dashboard_navigation_section.dart';
+import 'package:bite_food_delivery/features/dashboard/presentation/widgets/dashboard_navigation_bar.dart';
+import 'package:bite_food_delivery/features/food_items/domain/entity/food_item_entity.dart';
+import 'package:bite_food_delivery/features/food_items/domain/entity/food_detail_arguments.dart';
+import 'package:bite_food_delivery/features/restaurants/domain/entity/restaurant_entity.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:bite_food_delivery/widgets/custom_app_bar.dart';
 import 'catalog_state_test.dart' as fixtures;
 import 'support/catalog_fixtures.dart';
+import 'support/test_doubles.dart';
 
-class Lookup implements CatalogLookup {
+class Lookup implements CatalogRepository {
   bool fails = false;
-  RestaurantModel? result = fixtures.restaurant;
-  Completer<RestaurantModel?>? pending;
+  RestaurantEntity? result = fixtures.restaurant;
+  Completer<RestaurantEntity?>? pending;
   int calls = 0;
   @override
-  Future<RestaurantModel?> restaurant(String id) async {
+  Future<Either<Failures, RestaurantEntity?>> getRestaurant(String id) async {
     calls++;
-    if (fails) throw StateError('offline');
-    return pending == null ? result : pending!.future;
+    if (fails) return const Left(DatabaseFailure('offline'));
+    if (pending != null) {
+      try {
+        return Right(await pending!.future);
+      } catch (e) {
+        return Left(DatabaseFailure(e.toString()));
+      }
+    }
+    return Right(result);
   }
 
   @override
-  Future<FoodItemModel?> food(String id) async => id == dish.id ? dish : null;
+  Future<Either<Failures, FoodItemEntity?>> getFood(String id) async =>
+      Right(id == dish.id ? dish : null);
 }
 
 class TestSession extends UserAuthCubit {
+  TestSession._(StubAuthRepository repo)
+    : super(
+        repository: repo,
+        login: LoginUsecase(repo),
+        logout: LogoutUsecase(repo),
+        register: RegisterUsecase(repo),
+        checkAuthStatus: CheckAuthStatusUsecase(repo),
+        resetPassword: ResetPasswordUsecase(repo),
+        confirmResetPassword: ConfirmResetPasswordUsecase(repo),
+        updateProfile: UpdateProfileUsecase(repo),
+        deleteAddress: DeleteUserAddressUsecase(repo),
+        signInWithGoogle: SignInWithGoogleUsecase(repo),
+        autoCheck: false,
+      );
+  factory TestSession() => TestSession._(StubAuthRepository());
   @override
   Future<void> checkAuthStatus() async {}
   void signIn() => emit(
-    const UserLoggedIn(
-      UserModel(id: 'test', fullName: 'Test', email: 'test@example.com'),
+    const UserAuthState.loggedIn(
+      UserEntity(id: 'test', fullName: 'Test', email: 'test@example.com'),
     ),
   );
 }
@@ -56,12 +85,13 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    Di.sl.registerFactory(() => RememberMeCubit(prefs));
+    Di.sl.registerFactory(() => RememberMeCubit(StorageHelper(preferences: prefs)));
     addTearDown(Di.sl.reset);
     final session = TestSession();
     addTearDown(session.close);
     final router = AppRouter.create(
-      signedIn: () => session.state is UserLoggedIn,
+      signedIn: () =>
+          session.state.maybeWhen(loggedIn: (_) => true, orElse: () => false),
       initialLocation: '/login_screen?from=%2Forders',
       tabs: const [
         Text('Home fixture'),
@@ -142,7 +172,7 @@ void main() {
   test('food deep links reload restaurant availability', () async {
     final lookup = Lookup()
       ..result = fixtures.restaurant.copyWith(isOpen: false);
-    final cubit = CatalogRouteCubit(lookup);
+    final cubit = buildTestCatalogRouteCubit(lookup);
     await cubit.load('dish', food: true);
     expect(cubit.state.status, CatalogRouteStatus.ready);
     expect(cubit.state.food!.restaurantOpen, false);
@@ -151,7 +181,7 @@ void main() {
   });
   test('missing records and network errors recover on retry', () async {
     final lookup = Lookup()..fails = true;
-    final cubit = CatalogRouteCubit(lookup);
+    final cubit = buildTestCatalogRouteCubit(lookup);
     await cubit.load('1', food: false);
     expect(cubit.state.status, CatalogRouteStatus.failed);
     lookup.fails = false;
@@ -169,10 +199,10 @@ void main() {
     'invalid IDs avoid IO and pending loads are single flight and close safe',
     () async {
       final lookup = Lookup();
-      final cubit = CatalogRouteCubit(lookup);
+      final cubit = buildTestCatalogRouteCubit(lookup);
       await cubit.load('a/b', food: false);
       expect(lookup.calls, 0);
-      lookup.pending = Completer<RestaurantModel?>();
+      lookup.pending = Completer<RestaurantEntity?>();
       final pending = cubit.load('1', food: false);
       await cubit.load('1', food: false);
       expect(lookup.calls, 1);
@@ -245,7 +275,7 @@ void main() {
     tester,
   ) async {
     final lookup = Lookup()..result = null;
-    Di.sl.registerFactory(() => CatalogRouteCubit(lookup));
+    Di.sl.registerFactory(() => buildTestCatalogRouteCubit(lookup));
     addTearDown(Di.sl.reset);
     final router = AppRouter.create(
       signedIn: () => false,

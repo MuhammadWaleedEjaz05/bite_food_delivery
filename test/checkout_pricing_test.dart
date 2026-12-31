@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:bite_food_delivery/features/checkout/data/checkout_pricing.dart';
-import 'package:bite_food_delivery/features/checkout/domain/checkout_repository.dart';
+import 'package:bite_food_delivery/features/checkout/data/models/checkout_quote_model.dart';
+import 'package:bite_food_delivery/features/checkout/data/services/checkout_pricing.dart';
+import 'package:bite_food_delivery/features/checkout/domain/repository/checkout_repository.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -252,5 +253,20 @@ void main() {
         expect(adapter.lastBody, contains('metadata%5BuserId%5D=u1'));
       },
     );
+
+    test('CheckoutQuoteModel.fromJson throws FormatException on invalid types', () {
+      expect(
+        () => CheckoutQuoteModel.fromJson({
+          'quoteId': 'u1_q1',
+          'currency': 'PKR',
+          'subtotalMinor': 100.5,
+          'deliveryMinor': 100,
+          'platformFeeMinor': 20,
+          'totalMinor': 220,
+          'expiresAt': 1000,
+        }),
+        throwsA(isA<FormatException>()),
+      );
+    });
   });
 }

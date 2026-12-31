@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
-import 'package:bite_food_delivery/features/addresses/bloc/address_cubit.dart';
-import 'package:bite_food_delivery/features/addresses/pages/add_address_screen.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
+import 'package:bite_food_delivery/features/addresses/bloc/cubit/address_cubit.dart';
+import 'package:bite_food_delivery/features/addresses/bloc/states/address_state.dart';
+import 'package:bite_food_delivery/features/addresses/domain/usecases/address_usecases.dart';
+import 'package:bite_food_delivery/features/addresses/presentation/pages/add_address_screen.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -11,11 +13,19 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'support/test_doubles.dart';
 
 class _StubAddressCubit extends AddressCubit {
-  _StubAddressCubit() {
-    emit(AddressesLoaded(addresses: const [], selectedAddress: null));
+  _StubAddressCubit._(StubAddressRepository repo)
+    : super(
+        getAddresses: GetAddressesUsecase(repo),
+        selectAddress: SelectAddressUsecase(repo),
+        saveAddress: SaveAddressUsecase(repo),
+        deleteAddress: DeleteAddressUsecase(repo),
+      ) {
+    emit(const AddressState.loaded(addresses: [], selectedAddress: null));
   }
+  factory _StubAddressCubit() => _StubAddressCubit._(StubAddressRepository());
 }
 
 Future<void> _pumpAddAddress(

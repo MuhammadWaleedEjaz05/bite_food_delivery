@@ -13,12 +13,14 @@ class PhoneCallCubit extends Cubit<PhoneCallState> {
       final bool? callMade = await FlutterPhoneDirectCaller.callNumber(
         phoneNumber,
       );
+      if (isClosed) return;
       if (callMade == null || !callMade) {
         emit(const PhoneCallFailure('Failed to make the phone call.'));
         return;
       }
       emit(PhoneCallSuccess(phoneNumber));
     } catch (e) {
+      if (isClosed) return;
       emit(PhoneCallFailure(e.toString()));
     }
   }

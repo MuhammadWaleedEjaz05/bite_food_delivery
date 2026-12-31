@@ -1,25 +1,36 @@
 import 'dart:async';
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/features/discovery/bloc/states/discovery_state.dart';
+import 'package:bite_food_delivery/features/favourites/bloc/states/favourite_state.dart';
+import 'package:bite_food_delivery/features/favourites/domain/repository/favourites_repository.dart';
+import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bite_food_delivery/features/discovery/bloc/discovery_cubit.dart';
-import 'package:bite_food_delivery/features/favourites/bloc/favourite_cubit.dart';
-import 'package:bite_food_delivery/features/favourites/domain/favourites_repository.dart';
 import 'catalog_state_test.dart' as fixtures;
 import 'support/catalog_fixtures.dart';
+import 'support/test_doubles.dart';
 
 class ControlledFavourites implements FavouritesRepository {
-  final streams = <String, StreamController<Set<String>>>{};
+  final streams = <String, StreamController<Either<Failures, Set<String>>>>{};
   final writes = <String>[];
   Completer<void>? pending;
   bool fails = false;
   @override
-  Stream<Set<String>> watch(String userId) => streams
-      .putIfAbsent(userId, () => StreamController<Set<String>>.broadcast())
+  Stream<Either<Failures, Set<String>>> watch(String userId) => streams
+      .putIfAbsent(
+        userId,
+        () => StreamController<Either<Failures, Set<String>>>.broadcast(),
+      )
       .stream;
   @override
-  Future<void> set(String userId, String key, bool selected) async {
+  Future<Either<Failures, Unit>> set(
+    String userId,
+    String key,
+    bool selected,
+  ) async {
     writes.add('$userId:$key:$selected');
-    if (fails) throw StateError('denied');
+    if (fails) return const Left(DatabaseFailure('denied'));
     await pending?.future;
+    return const Right(unit);
   }
 
   Future<void> close() async {
@@ -33,7 +44,7 @@ void main() {
   test(
     'search matches dishes, restaurants and all query words without case sensitivity',
     () async {
-      final cubit = DiscoveryCubit(
+      final cubit = buildTestDiscoveryCubit(
         fixtures.FakeRestaurants()..items = [fixtures.restaurant],
         MemoryFoodRepository(),
       );
@@ -54,7 +65,7 @@ void main() {
   test(
     'category, kind, availability and saved selections compose; reset clears all filters',
     () async {
-      final cubit = DiscoveryCubit(
+      final cubit = buildTestDiscoveryCubit(
         fixtures.FakeRestaurants()
           ..items = [fixtures.restaurant.copyWith(isOpen: false)],
         MemoryFoodRepository(),
@@ -83,7 +94,7 @@ void main() {
         dish.copyWith(isAvailable: false),
         dish.copyWith(id: 'orphan', restaurantId: 'missing'),
       ];
-    final cubit = DiscoveryCubit(
+    final cubit = buildTestDiscoveryCubit(
       fixtures.FakeRestaurants()..items = [fixtures.restaurant],
       food,
     );
@@ -96,7 +107,7 @@ void main() {
   test(
     'sort order is deterministic and expanding results preserves filters',
     () async {
-      final cubit = DiscoveryCubit(
+      final cubit = buildTestDiscoveryCubit(
         fixtures.FakeRestaurants()
           ..items = [
             fixtures.restaurant.copyWith(
@@ -134,7 +145,7 @@ void main() {
       final restaurants = fixtures.FakeRestaurants()
         ..items = [fixtures.restaurant];
       final foods = MemoryFoodRepository();
-      final cubit = DiscoveryCubit(restaurants, foods);
+      final cubit = buildTestDiscoveryCubit(restaurants, foods);
       addTearDown(cubit.close);
       await cubit.load();
       cubit.query('smoky');
@@ -152,7 +163,7 @@ void main() {
   );
   test('pending loads coalesce and completion after close is safe', () async {
     final foods = MemoryFoodRepository()..pending = Completer();
-    final cubit = DiscoveryCubit(fixtures.FakeRestaurants(), foods);
+    final cubit = buildTestDiscoveryCubit(fixtures.FakeRestaurants(), foods);
     final pending = cubit.load();
     await cubit.load();
     await cubit.close();
@@ -160,7 +171,7 @@ void main() {
     await pending;
   });
   test('recent searches normalize, deduplicate, cap and replay query', () {
-    final cubit = DiscoveryCubit(
+    final cubit = buildTestDiscoveryCubit(
       fixtures.FakeRestaurants(),
       MemoryFoodRepository(),
     );
@@ -181,7 +192,7 @@ void main() {
   });
   test('favourites reject guests and ignore shared legacy flags', () async {
     final repo = ControlledFavourites();
-    final cubit = FavouriteCubit(repo);
+    final cubit = buildTestFavouriteCubit(repo);
     addTearDown(repo.close);
     addTearDown(cubit.close);
     expect(cubit.selection('1', FavouriteType.restaurant, true), false);
@@ -195,11 +206,11 @@ void main() {
     'account changes clear keys and ignore previous in-flight writes and events',
     () async {
       final repo = ControlledFavourites();
-      final cubit = FavouriteCubit(repo);
+      final cubit = buildTestFavouriteCubit(repo);
       addTearDown(repo.close);
       addTearDown(cubit.close);
       cubit.bindUser('alice');
-      repo.streams['alice']!.add({'restaurant:1'});
+      repo.streams['alice']!.add(const Right({'restaurant:1'}));
       await Future<void>.delayed(Duration.zero);
       expect(cubit.state.keys, {'restaurant:1'});
       repo.pending = Completer<void>();
@@ -208,8 +219,8 @@ void main() {
       expect(repo.writes, hasLength(1));
       cubit.bindUser('bob');
       expect(cubit.state.keys, isEmpty);
-      repo.streams['alice']!.add({'foodItem:dish'});
-      repo.streams['bob']!.add({'restaurant:2'});
+      repo.streams['alice']!.add(const Right({'foodItem:dish'}));
+      repo.streams['bob']!.add(const Right({'restaurant:2'}));
       repo.pending!.complete();
       await write;
       await Future<void>.delayed(Duration.zero);
@@ -222,11 +233,11 @@ void main() {
     'favourite failures preserve selections, clear pending and can retry',
     () async {
       final repo = ControlledFavourites();
-      final cubit = FavouriteCubit(repo);
+      final cubit = buildTestFavouriteCubit(repo);
       addTearDown(repo.close);
       addTearDown(cubit.close);
       cubit.bindUser('alice');
-      repo.streams['alice']!.add({'restaurant:1'});
+      repo.streams['alice']!.add(const Right({'restaurant:1'}));
       await Future<void>.delayed(Duration.zero);
       repo.fails = true;
       await expectLater(
@@ -242,7 +253,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(cubit.state.failed, true);
       cubit.bindUser('alice', retry: true);
-      repo.streams['alice']!.add({'foodItem:dish'});
+      repo.streams['alice']!.add(const Right({'foodItem:dish'}));
       await Future<void>.delayed(Duration.zero);
       expect(cubit.state.failed, false);
       expect(cubit.state.keys, {'foodItem:dish'});

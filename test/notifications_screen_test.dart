@@ -1,12 +1,16 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/user_auth_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/models/user_model.dart';
-import 'package:bite_food_delivery/features/notifications/bloc/notifications_cubit.dart';
-import 'package:bite_food_delivery/features/notifications/models/notification_model.dart';
-import 'package:bite_food_delivery/features/notifications/pages/notification_screen.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/user_auth_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/states/user_auth_state.dart';
+import 'package:bite_food_delivery/features/authentication/domain/entity/user_entity.dart';
+import 'package:bite_food_delivery/features/authentication/domain/usecases/auth_usecases.dart';
+import 'package:bite_food_delivery/features/notifications/bloc/cubit/notifications_cubit.dart';
+import 'package:bite_food_delivery/features/notifications/bloc/states/notifications_state.dart';
+import 'package:bite_food_delivery/features/notifications/domain/entity/notification_entity.dart';
+import 'package:bite_food_delivery/features/notifications/domain/usecases/notification_usecases.dart';
+import 'package:bite_food_delivery/features/notifications/presentation/pages/notification_screen.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -14,12 +18,26 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'support/test_doubles.dart';
 
 class _FakeAuth extends UserAuthCubit {
-  _FakeAuth() : super(autoCheck: false) {
+  _FakeAuth._(StubAuthRepository repo)
+    : super(
+        repository: repo,
+        login: LoginUsecase(repo),
+        logout: LogoutUsecase(repo),
+        register: RegisterUsecase(repo),
+        checkAuthStatus: CheckAuthStatusUsecase(repo),
+        resetPassword: ResetPasswordUsecase(repo),
+        confirmResetPassword: ConfirmResetPasswordUsecase(repo),
+        updateProfile: UpdateProfileUsecase(repo),
+        deleteAddress: DeleteUserAddressUsecase(repo),
+        signInWithGoogle: SignInWithGoogleUsecase(repo),
+        autoCheck: false,
+      ) {
     emit(
-      const UserLoggedIn(
-        UserModel(
+      const UserAuthState.loggedIn(
+        UserEntity(
           id: 'user-1',
           fullName: 'Sara Khan',
           email: 'sara@example.com',
@@ -27,14 +45,27 @@ class _FakeAuth extends UserAuthCubit {
       ),
     );
   }
+  factory _FakeAuth() => _FakeAuth._(StubAuthRepository());
   @override
   Future<void> checkAuthStatus() async {}
 }
 
 class _FakeNotifications extends NotificationsCubit {
-  _FakeNotifications(List<NotificationModel> items) {
-    emit(NotificationsLoaded(items));
+  _FakeNotifications._(
+    StubNotificationRepository repo,
+    List<NotificationEntity> items,
+  ) : super(
+        watchNotifications: WatchNotificationsUsecase(repo),
+        addNotification: AddNotificationUsecase(repo),
+        markAsRead: MarkNotificationReadUsecase(repo),
+        markAllAsRead: MarkAllNotificationsReadUsecase(repo),
+        deleteNotification: DeleteNotificationUsecase(repo),
+        repository: repo,
+      ) {
+    emit(NotificationsState.loaded(items));
   }
+  factory _FakeNotifications(List<NotificationEntity> items) =>
+      _FakeNotifications._(StubNotificationRepository(), items);
   @override
   Future<void> markAllAsRead(String userId) async {}
   @override
@@ -42,7 +73,7 @@ class _FakeNotifications extends NotificationsCubit {
 }
 
 final _sampleItems = [
-  NotificationModel(
+  NotificationEntity(
     id: 'n1',
     userId: 'user-1',
     title: 'Order Delivered',
@@ -52,7 +83,7 @@ final _sampleItems = [
     createdAt: DateTime(2026, 12, 30, 14, 45),
     isRead: false,
   ),
-  NotificationModel(
+  NotificationEntity(
     id: 'n2',
     userId: 'user-1',
     title: 'Weekend Menu Update',
@@ -65,7 +96,7 @@ final _sampleItems = [
 
 Future<void> _pumpNotifications(
   WidgetTester tester, {
-  List<NotificationModel> items = const [],
+  List<NotificationEntity> items = const [],
   String locale = 'en',
   double scale = 1,
   double width = 390,

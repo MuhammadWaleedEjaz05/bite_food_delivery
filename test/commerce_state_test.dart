@@ -1,35 +1,46 @@
 import 'dart:async';
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/features/cart/bloc/states/cart_state.dart';
+import 'package:bite_food_delivery/features/cart/domain/entity/cart_entity.dart';
+import 'package:bite_food_delivery/features/cart/domain/entity/cart_item_entity.dart';
+import 'package:bite_food_delivery/features/cart/domain/repository/cart_repository.dart';
+import 'package:bite_food_delivery/features/checkout/data/models/checkout_quote_model.dart';
+import 'package:bite_food_delivery/features/checkout/domain/entity/checkout_quote_entity.dart';
+import 'package:bite_food_delivery/features/checkout/domain/repository/checkout_repository.dart';
+import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bite_food_delivery/features/cart/bloc/cart_cubit.dart';
-import 'package:bite_food_delivery/features/cart/domain/cart_repository.dart';
-import 'package:bite_food_delivery/features/cart/models/cart_model.dart';
-import 'package:bite_food_delivery/features/cart/models/cart_item_model.dart';
-import 'package:bite_food_delivery/features/checkout/bloc/checkout_cubit.dart';
-import 'package:bite_food_delivery/features/checkout/domain/checkout_repository.dart';
-import 'package:bite_food_delivery/features/checkout/models/checkout_quote.dart';
 import 'support/catalog_fixtures.dart';
+import 'support/test_doubles.dart';
 
-const cartLine = CartItemModel(
+const cartLine = CartItemEntity(
   productID: 'dish',
   lineID: 'variant-large',
   product: dish,
   quantity: 2,
   selectedSize: 'Large',
 );
-CartModel fixtureCart([String user = 'user']) =>
-    CartModel(cartID: 'cart', userID: user, cartItems: const [cartLine]);
+CartEntity fixtureCart([String user = 'user']) =>
+    CartEntity(cartID: 'cart', userID: user, cartItems: const [cartLine]);
 
 class ControlledCart implements CartRepository {
-  final streams = <String, StreamController<CartModel?>>{};
+  final streams = <String, StreamController<Either<Failures, CartEntity?>>>{};
   final calls = <({String user, String line, int expected, int quantity})>[];
   bool fails = false;
   Completer<void>? pending;
   @override
-  Stream<CartModel?> watch(String userId) => streams
-      .putIfAbsent(userId, () => StreamController<CartModel?>.broadcast())
+  Stream<Either<Failures, CartEntity?>> watch(String userId) => streams
+      .putIfAbsent(
+        userId,
+        () => StreamController<Either<Failures, CartEntity?>>.broadcast(),
+      )
       .stream;
   @override
-  Future<void> setQuantity({
+  Future<Either<Failures, Unit>> add({
+    required String userId,
+    required CartItemEntity item,
+  }) async => const Right(unit);
+  @override
+  Future<Either<Failures, Unit>> setQuantity({
     required String userId,
     required String cartId,
     required String lineId,
@@ -42,8 +53,9 @@ class ControlledCart implements CartRepository {
       expected: expectedQuantity,
       quantity: quantity,
     ));
-    if (fails) throw StateError('network');
+    if (fails) return const Left(NetworkFailure('network'));
     await pending?.future;
+    return const Right(unit);
   }
 
   Future<void> close() async {
@@ -56,10 +68,10 @@ class ControlledCart implements CartRepository {
 class FakeCheckout implements CheckoutRepository {
   int reviews = 0, placements = 0;
   bool fails = false, stale = false;
-  Completer<CheckoutQuote>? pendingQuote;
+  Completer<CheckoutQuoteEntity>? pendingQuote;
   Completer<String>? pendingOrder;
   String? lastQuote;
-  CheckoutQuote result = CheckoutQuote(
+  CheckoutQuoteEntity result = CheckoutQuoteEntity(
     id: 'quote',
     currency: 'PKR',
     subtotalMinor: 105100,
@@ -69,22 +81,22 @@ class FakeCheckout implements CheckoutRepository {
     expiresAt: DateTime(2030),
   );
   @override
-  Future<CheckoutQuote> quote({
+  Future<Either<Failures, CheckoutQuoteEntity>> quote({
     required String cartId,
     required String addressId,
     required String requestId,
   }) async {
     reviews++;
-    if (fails) throw const CheckoutFailure();
-    return pendingQuote == null ? result : pendingQuote!.future;
+    if (fails) return const Left(PaymentFailure('failed'));
+    return Right(pendingQuote == null ? result : await pendingQuote!.future);
   }
 
   @override
-  Future<String> placeCashOrder(String quoteId) async {
+  Future<Either<Failures, String>> placeCashOrder(String quoteId) async {
     placements++;
     lastQuote = quoteId;
-    if (fails) throw CheckoutFailure(stale: stale);
-    return pendingOrder == null ? 'order' : pendingOrder!.future;
+    if (fails) return Left(PaymentFailure('failed', stale: stale));
+    return Right(pendingOrder == null ? 'order' : await pendingOrder!.future);
   }
 }
 
@@ -94,11 +106,11 @@ void main() {
     'cart writes use variant line ID, suppress repeats and preserve items on failure',
     () async {
       final repo = ControlledCart();
-      final c = CartCubit(repo);
+      final c = buildTestCartCubit(repo);
       addTearDown(repo.close);
       addTearDown(c.close);
       c.initialize('user');
-      repo.streams['user']!.add(fixtureCart());
+      repo.streams['user']!.add(Right(fixtureCart()));
       await tick();
       repo.pending = Completer<void>();
       final change = c.updateCartItem(
@@ -112,7 +124,10 @@ void main() {
       expect(repo.calls, hasLength(1));
       expect(repo.calls.single.line, 'variant-large');
       expect(repo.calls.single.expected, 2);
-      expect((c.state as CartLoaded).pending, {'variant-large'});
+      expect(
+        c.state.whenOrNull(loaded: (_, pending, _) => pending),
+        {'variant-large'},
+      );
       repo.pending!.complete();
       await change;
       repo.fails = true;
@@ -120,21 +135,21 @@ void main() {
         cartID: 'cart',
         cartItem: cartLine.copyWith(quantity: 3),
       );
-      expect((c.state as CartLoaded).cartItems, [cartLine]);
-      expect((c.state as CartLoaded).failed, true);
-      expect((c.state as CartLoaded).pending, isEmpty);
-      expect((c.state as CartLoaded).validForCheckout, false);
+      expect(c.state.cartItems, [cartLine]);
+      expect(c.state.whenOrNull(loaded: (_, _, failed) => failed), true);
+      expect(c.state.whenOrNull(loaded: (_, pending, _) => pending), isEmpty);
+      expect(c.state.validForCheckout, false);
     },
   );
   test(
     'cart clears on account change and ignores late previous-account operations',
     () async {
       final repo = ControlledCart();
-      final c = CartCubit(repo);
+      final c = buildTestCartCubit(repo);
       addTearDown(repo.close);
       addTearDown(c.close);
       c.initialize('user');
-      repo.streams['user']!.add(fixtureCart());
+      repo.streams['user']!.add(Right(fixtureCart()));
       await tick();
       repo.pending = Completer<void>();
       final pending = c.updateCartItem(
@@ -142,13 +157,13 @@ void main() {
         cartItem: cartLine.copyWith(quantity: 3),
       );
       c.initialize('other');
-      expect(c.state, isA<CartLoading>());
-      repo.streams['user']!.add(fixtureCart());
-      repo.streams['other']!.add(null);
+      expect(c.state, const CartState.loading());
+      repo.streams['user']!.add(Right(fixtureCart()));
+      repo.streams['other']!.add(const Right(null));
       repo.pending!.complete();
       await pending;
       await tick();
-      expect(c.state, isA<CartEmpty>());
+      expect(c.state, const CartState.empty());
       c.clearSession();
       expect(c.userId, isNull);
     },
@@ -157,11 +172,11 @@ void main() {
     'quantity limits and wrong cart identity never reach repository',
     () async {
       final repo = ControlledCart();
-      final c = CartCubit(repo);
+      final c = buildTestCartCubit(repo);
       addTearDown(repo.close);
       addTearDown(c.close);
       c.initialize('user');
-      repo.streams['user']!.add(fixtureCart());
+      repo.streams['user']!.add(Right(fixtureCart()));
       await tick();
       await c.updateCartItem(
         cartID: 'wrong',
@@ -181,24 +196,24 @@ void main() {
         cartItem: cartLine.copyWith(quantity: 0),
       );
       expect(repo.calls.single.quantity, 0);
-      repo.streams['user']!.add(null);
+      repo.streams['user']!.add(const Right(null));
       await tick();
-      expect(c.state, isA<CartEmpty>());
+      expect(c.state, const CartState.empty());
     },
   );
   test(
     'checkout eligibility rejects mixed restaurants, unavailable items and pending changes',
     () {
-      expect(CartLoaded(cart: fixtureCart()).validForCheckout, true);
+      expect(CartState.loaded(cart: fixtureCart()).validForCheckout, true);
       expect(
-        CartLoaded(
+        CartState.loaded(
           cart: fixtureCart(),
           pending: {'variant-large'},
         ).validForCheckout,
         false,
       );
       expect(
-        CartLoaded(
+        CartState.loaded(
           cart: fixtureCart().copyWith(
             cartItems: [
               cartLine,
@@ -209,7 +224,7 @@ void main() {
         false,
       );
       expect(
-        CartLoaded(
+        CartState.loaded(
           cart: fixtureCart().copyWith(
             cartItems: [
               cartLine.copyWith(product: dish.copyWith(isAvailable: false)),
@@ -232,13 +247,13 @@ void main() {
         'totalMinor': 117100,
         'expiresAt': 1893456000000,
       };
-      expect(CheckoutQuote.fromJson(data).totalMinor, 117100);
+      expect(CheckoutQuoteModel.fromJson(data).toEntity().totalMinor, 117100);
       expect(
-        () => CheckoutQuote.fromJson({...data, 'totalMinor': 1}),
+        () => CheckoutQuoteModel.fromJson({...data, 'totalMinor': 1}),
         throwsFormatException,
       );
       expect(
-        () => CheckoutQuote.fromJson({...data, 'currency': 'USD'}),
+        () => CheckoutQuoteModel.fromJson({...data, 'currency': 'USD'}),
         throwsFormatException,
       );
     },
@@ -246,8 +261,8 @@ void main() {
   test(
     'quote requests coalesce and stale in-flight quotes cannot overwrite changed inputs',
     () async {
-      final repo = FakeCheckout()..pendingQuote = Completer<CheckoutQuote>();
-      final c = CheckoutCubit(repo);
+      final repo = FakeCheckout()..pendingQuote = Completer<CheckoutQuoteEntity>();
+      final c = buildTestCheckoutCubit(repo);
       addTearDown(c.close);
       final pending = c.review('cart', 'address');
       await c.review('cart', 'address');
@@ -263,7 +278,7 @@ void main() {
     'placement retries the same quote and never submits twice concurrently',
     () async {
       final repo = FakeCheckout();
-      final c = CheckoutCubit(repo);
+      final c = buildTestCheckoutCubit(repo);
       addTearDown(c.close);
       await c.review('cart', 'address');
       repo.fails = true;
@@ -287,13 +302,13 @@ void main() {
   );
   test('expired and rejected quotes require review before ordering', () async {
     final repo = FakeCheckout();
-    final c = CheckoutCubit(repo, now: () => DateTime(2031));
+    final c = buildTestCheckoutCubit(repo, now: () => DateTime(2031));
     addTearDown(c.close);
     await c.review('cart', 'address');
     await c.place();
     expect(c.state.stale, true);
     expect(repo.placements, 0);
-    final second = CheckoutCubit(repo);
+    final second = buildTestCheckoutCubit(repo);
     addTearDown(second.close);
     await second.review('cart', 'address');
     repo.fails = true;
@@ -307,7 +322,7 @@ void main() {
     () async {
       final repo = FakeCheckout();
       var clock = DateTime(2029);
-      final c = CheckoutCubit(repo, now: () => clock);
+      final c = buildTestCheckoutCubit(repo, now: () => clock);
       addTearDown(c.close);
       await c.review('cart', 'address');
       repo.fails = true;
@@ -323,7 +338,7 @@ void main() {
   );
   test('closing while placing an order is safe', () async {
     final repo = FakeCheckout()..pendingOrder = Completer<String>();
-    final c = CheckoutCubit(repo);
+    final c = buildTestCheckoutCubit(repo);
     await c.review('cart', 'address');
     final pending = c.place();
     await c.close();

@@ -1,14 +1,22 @@
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/features/addresses/bloc/address_cubit.dart';
-import 'package:bite_food_delivery/features/addresses/bloc/address_editor_cubit.dart';
-import 'package:bite_food_delivery/features/addresses/models/address_model.dart';
-import 'package:bite_food_delivery/features/addresses/pages/add_address_screen.dart';
-import 'package:bite_food_delivery/features/addresses/pages/address_screen.dart';
-import 'package:bite_food_delivery/features/addresses/pages/update_address_screen.dart';
-import 'package:bite_food_delivery/features/addresses/widgets/address_card.dart';
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/core/models/coordinates.dart';
+import 'package:bite_food_delivery/features/addresses/bloc/cubit/address_cubit.dart';
+import 'package:bite_food_delivery/features/addresses/bloc/cubit/address_editor_cubit.dart';
+import 'package:bite_food_delivery/features/addresses/bloc/states/address_state.dart';
+import 'package:bite_food_delivery/features/addresses/data/models/address_model.dart';
+import 'package:bite_food_delivery/features/addresses/domain/entity/address_entity.dart';
+import 'package:bite_food_delivery/features/addresses/domain/repository/address_repository.dart';
+import 'package:bite_food_delivery/features/addresses/domain/usecases/address_usecases.dart';
+import 'package:dartz/dartz.dart';
+import 'package:bite_food_delivery/features/addresses/presentation/pages/add_address_screen.dart';
+import 'package:bite_food_delivery/features/addresses/presentation/pages/address_screen.dart';
+import 'package:bite_food_delivery/features/addresses/presentation/pages/update_address_screen.dart';
+import 'package:bite_food_delivery/features/addresses/presentation/widgets/address_card.dart';
+import 'package:bite_food_delivery/features/addresses/presentation/widgets/address_selector_modal.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -16,30 +24,56 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'support/test_doubles.dart';
+
+class _FailingAddressRepository implements AddressRepository {
+  @override
+  Future<Either<Failures, (List<AddressEntity>, AddressEntity?)>>
+  loadAddresses() async => const Right(([], null));
+  @override
+  Future<Either<Failures, Unit>> selectAddress(AddressEntity a) async =>
+      const Right(unit);
+  @override
+  Future<Either<Failures, Unit>> saveAddress(AddressEntity a) async =>
+      const Left(DatabaseFailure('write denied'));
+  @override
+  Future<Either<Failures, Unit>> deleteAddress(String id) async =>
+      const Right(unit);
+}
 
 class FakeAddressCubit extends AddressCubit {
-  final List<AddressModel> items;
-  AddressModel? selected;
+  final List<AddressEntity> items;
+  AddressEntity? selected;
 
-  FakeAddressCubit({this.items = const [], this.selected}) {
-    emit(AddressesLoaded(addresses: items, selectedAddress: selected));
+  FakeAddressCubit._(StubAddressRepository repo, this.items, this.selected)
+    : super(
+        getAddresses: GetAddressesUsecase(repo),
+        selectAddress: SelectAddressUsecase(repo),
+        saveAddress: SaveAddressUsecase(repo),
+        deleteAddress: DeleteAddressUsecase(repo),
+      ) {
+    emit(AddressState.loaded(addresses: items, selectedAddress: selected));
   }
 
+  factory FakeAddressCubit({
+    List<AddressEntity> items = const [],
+    AddressEntity? selected,
+  }) => FakeAddressCubit._(StubAddressRepository(), items, selected);
+
   @override
-  Future<void> selectAddress(AddressModel address) async {
+  Future<void> selectAddress(AddressEntity address) async {
     selected = address;
-    emit(AddressesLoaded(addresses: items, selectedAddress: address));
+    emit(AddressState.loaded(addresses: items, selectedAddress: address));
   }
 
   @override
   Future<void> deleteAddress(String addressID) async {
     items.removeWhere((a) => a.addressID == addressID);
-    emit(AddressesLoaded(addresses: items, selectedAddress: selected));
+    emit(AddressState.loaded(addresses: items, selectedAddress: selected));
   }
 }
 
-const sampleAddress = AddressModel(
+const sampleAddress = AddressEntity(
   addressID: 'addr-1',
   userID: 'user-1',
   label: 'Home',
@@ -47,12 +81,12 @@ const sampleAddress = AddressModel(
   city: 'Springfield',
   zipCode: '12345',
   country: 'United States',
-  location: LatLng(44.0582, -123.0868),
+  location: Coordinates(44.0582, -123.0868),
 );
 
 Future<void> pumpAddressScreen(
   WidgetTester tester, {
-  List<AddressModel> addresses = const [sampleAddress],
+  List<AddressEntity> addresses = const [sampleAddress],
   String locale = 'en',
   double scale = 1,
   double width = 375,
@@ -108,14 +142,14 @@ void main() {
         });
   });
 
-  test('AddressModel serialization and copyWith', () {
-    final json = sampleAddress.toJson();
+  test('AddressEntity serialization and copyWith', () {
+    final json = AddressModel.fromEntity(sampleAddress).toJson();
     expect(json['id'], 'addr-1');
     expect(json['label'], 'Home');
     expect(json['street'], '742 Evergreen Terrace');
     expect(json['location']['latitude'], 44.0582);
 
-    final fromJson = AddressModel.fromJson(json);
+    final fromJson = AddressModel.fromJson(json).toEntity();
     expect(fromJson.addressID, 'addr-1');
     expect(fromJson.city, 'Springfield');
     expect(fromJson.location?.latitude, 44.0582);
@@ -146,6 +180,50 @@ void main() {
     );
     expect(cubit.state.city, 'New York');
     expect(cubit.state.location?.latitude, 40.7128);
+  });
+
+  test('AddressEditorCubit reports failure instead of false success', () async {
+    final addressCubit = buildTestAddressCubit(
+      repository: _FailingAddressRepository(),
+    );
+    final editor = AddressEditorCubit(initialAddress: sampleAddress);
+    addTearDown(addressCubit.close);
+    addTearDown(editor.close);
+
+    await editor.save(addressCubit: addressCubit, userId: 'user-1');
+    expect(editor.state.isSaved, isFalse);
+    expect(editor.state.errorMessage, 'write denied');
+  });
+
+  testWidgets('showAddressSelectorModal shows sign-in prompt for guests', (
+    tester,
+  ) async {
+    final cubit = buildTestAddressCubit();
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(
+      BlocProvider<AddressCubit>.value(
+        value: cubit,
+        child: ScreenUtilInit(
+          designSize: const Size(375, 812),
+          builder: (_, _) => MaterialApp(
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showAddressSelectorModal(context),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Please Sign In to Continue'), findsOneWidget);
   });
 
   testWidgets('AddressScreen displays addresses and handles selection', (

@@ -1,11 +1,15 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
-import 'package:bite_food_delivery/features/authentication/bloc/user_auth_cubit.dart';
-import 'package:bite_food_delivery/features/authentication/models/user_model.dart';
-import 'package:bite_food_delivery/features/profile/pages/person_info_screen.dart';
-import 'package:bite_food_delivery/features/profile/widgets/profile_edit_dialog.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/cubit/user_auth_cubit.dart';
+import 'package:bite_food_delivery/features/authentication/bloc/states/user_auth_state.dart';
+import 'package:bite_food_delivery/features/authentication/domain/entity/user_entity.dart';
+import 'package:bite_food_delivery/features/authentication/domain/usecases/auth_usecases.dart';
+import 'package:dartz/dartz.dart';
+import 'package:bite_food_delivery/features/profile/presentation/pages/person_info_screen.dart';
+import 'package:bite_food_delivery/features/profile/presentation/widgets/profile_edit_dialog.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -13,11 +17,27 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'support/test_doubles.dart';
 
 class _FakeAuth extends UserAuthCubit {
-  _FakeAuth({required UserModel user}) : super(autoCheck: false) {
-    emit(UserLoggedIn(user));
+  _FakeAuth._(StubAuthRepository repo, {required UserEntity user})
+    : super(
+        repository: repo,
+        login: LoginUsecase(repo),
+        logout: LogoutUsecase(repo),
+        register: RegisterUsecase(repo),
+        checkAuthStatus: CheckAuthStatusUsecase(repo),
+        resetPassword: ResetPasswordUsecase(repo),
+        confirmResetPassword: ConfirmResetPasswordUsecase(repo),
+        updateProfile: UpdateProfileUsecase(repo),
+        deleteAddress: DeleteUserAddressUsecase(repo),
+        signInWithGoogle: SignInWithGoogleUsecase(repo),
+        autoCheck: false,
+      ) {
+    emit(UserAuthState.loggedIn(user));
   }
+  factory _FakeAuth({required UserEntity user}) =>
+      _FakeAuth._(StubAuthRepository(), user: user);
 
   Map<String, dynamic>? savedPatch;
 
@@ -25,12 +45,19 @@ class _FakeAuth extends UserAuthCubit {
   Future<void> checkAuthStatus() async {}
 
   @override
-  Future<void> updateUserProfile(Map<String, dynamic> data) async {
+  Future<String?> updateUserProfile(Map<String, dynamic> data) async {
     savedPatch = data;
+    return null;
   }
 }
 
-const _sampleUser = UserModel(
+class _FailingUpdateAuthRepo extends StubAuthRepository {
+  @override
+  Future<Either<Failures, UserEntity>> updateProfile(String t, dynamic v) async =>
+      const Left(AuthFailure('requires-recent-login'));
+}
+
+const _sampleUser = UserEntity(
   id: 'user-1',
   fullName: 'Muhammad Waleed Ejaz',
   email: 'm.waleedejaz2003@gmail.com',
@@ -81,6 +108,16 @@ Future<void> _pumpPersonInfo(
 }
 
 void main() {
+  test('updateProfile failure preserves loggedIn user state', () async {
+    final auth = buildTestUserAuthCubit(repository: _FailingUpdateAuthRepo());
+    addTearDown(auth.close);
+    auth.emit(const UserAuthState.loggedIn(_sampleUser));
+
+    final error = await auth.updateProfile('Email', 'new@example.com');
+    expect(error, 'requires-recent-login');
+    expect(auth.state, const UserAuthState.loggedIn(_sampleUser));
+  });
+
   testWidgets('PersonInfoScreen shows real completion meter and edit dialog', (
     tester,
   ) async {

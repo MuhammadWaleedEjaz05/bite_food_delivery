@@ -1,11 +1,12 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
-import 'package:bite_food_delivery/features/restaurants/bloc/restaurants_cubit.dart';
-import 'package:bite_food_delivery/features/reviews/bloc/rating_and_review_cubit.dart';
-import 'package:bite_food_delivery/features/reviews/bloc/rating_and_review_state.dart';
-import 'package:bite_food_delivery/features/reviews/pages/my_reviews_screen.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
+import 'package:bite_food_delivery/features/restaurants/bloc/cubit/restaurants_cubit.dart';
+import 'package:bite_food_delivery/features/reviews/bloc/cubit/rating_and_review_cubit.dart';
+import 'package:bite_food_delivery/features/reviews/bloc/states/rating_and_review_state.dart';
+import 'package:bite_food_delivery/features/reviews/domain/usecases/review_usecases.dart';
+import 'package:bite_food_delivery/features/reviews/presentation/pages/my_reviews_screen.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -14,13 +15,20 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'catalog_state_test.dart' as fixtures;
+import 'support/test_doubles.dart';
 
 class _EmptyReviewsCubit extends RatingAndReviewCubit {
-  _EmptyReviewsCubit() {
-    emit(const RatingAndReviewLoaded([]));
+  _EmptyReviewsCubit._(StubReviewRepository repo)
+    : super(
+        fetchReviews: FetchReviewsUsecase(repo),
+        submitReview: SubmitReviewUsecase(repo),
+        currentUserId: () => repo.currentUserId,
+      ) {
+    emit(const RatingAndReviewState.loaded([]));
   }
+  factory _EmptyReviewsCubit() => _EmptyReviewsCubit._(StubReviewRepository());
   @override
-  Future<void> init() async {}
+  void init() {}
 }
 
 void main() {
@@ -39,7 +47,7 @@ void main() {
       )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
 
       final rCubit = _EmptyReviewsCubit();
-      final restaurants = RestaurantsCubit(
+      final restaurants = buildTestRestaurantsCubit(
         fixtures.FakeRestaurants()..items = [fixtures.restaurant],
       );
       addTearDown(rCubit.close);

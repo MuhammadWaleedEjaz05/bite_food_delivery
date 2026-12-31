@@ -1,4 +1,4 @@
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CategoryVisual {

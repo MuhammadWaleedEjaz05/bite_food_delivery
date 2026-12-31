@@ -6,22 +6,33 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bite_food_delivery/features/cart/bloc/cart_cubit.dart';
-import 'package:bite_food_delivery/features/cart/pages/cart_screen.dart';
-import 'package:bite_food_delivery/features/checkout/bloc/checkout_cubit.dart';
-import 'package:bite_food_delivery/features/checkout/pages/checkout_screen.dart';
-import 'package:bite_food_delivery/features/addresses/bloc/address_cubit.dart';
-import 'package:bite_food_delivery/features/addresses/models/address_model.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/features/cart/presentation/pages/cart_screen.dart';
+import 'package:bite_food_delivery/features/checkout/bloc/cubit/checkout_cubit.dart';
+import 'package:bite_food_delivery/features/checkout/presentation/pages/checkout_screen.dart';
+import 'package:bite_food_delivery/features/addresses/bloc/cubit/address_cubit.dart';
+import 'package:bite_food_delivery/features/addresses/bloc/states/address_state.dart';
+import 'package:bite_food_delivery/features/addresses/domain/entity/address_entity.dart';
+import 'package:bite_food_delivery/features/addresses/domain/usecases/address_usecases.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
+import 'package:dartz/dartz.dart';
 import 'commerce_state_test.dart';
+import 'support/test_doubles.dart';
 
 class FixtureAddresses extends AddressCubit {
+  FixtureAddresses._(StubAddressRepository repo)
+    : super(
+        getAddresses: GetAddressesUsecase(repo),
+        selectAddress: SelectAddressUsecase(repo),
+        saveAddress: SaveAddressUsecase(repo),
+        deleteAddress: DeleteAddressUsecase(repo),
+      );
+  factory FixtureAddresses() => FixtureAddresses._(StubAddressRepository());
   void ready() => emit(
-    AddressesLoaded(
-      addresses: const [],
-      selectedAddress: const AddressModel(
+    const AddressState.loaded(
+      addresses: [],
+      selectedAddress: AddressEntity(
         addressID: 'home',
         userID: 'user',
         label: 'Home',
@@ -34,7 +45,7 @@ class FixtureAddresses extends AddressCubit {
   );
 }
 
-Future<void> pumpCommerce(
+Future<(ControlledCart, FakeCheckout)> pumpCommerce(
   WidgetTester tester, {
   bool checkout = false,
   String locale = 'en',
@@ -46,14 +57,15 @@ Future<void> pumpCommerce(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final repo = ControlledCart();
-  final cart = CartCubit(repo)..initialize('user');
-  final review = CheckoutCubit(FakeCheckout());
+  final checkoutRepo = FakeCheckout();
+  final cart = buildTestCartCubit(repo)..initialize('user');
+  final review = buildTestCheckoutCubit(checkoutRepo);
   final address = FixtureAddresses()..ready();
   addTearDown(repo.close);
   addTearDown(cart.close);
   addTearDown(review.close);
   addTearDown(address.close);
-  repo.streams['user']!.add(fixtureCart());
+  repo.streams['user']!.add(Right(fixtureCart()));
   await tester.pump();
   if (checkout) await review.review('cart', 'home');
   await tester.pumpWidget(
@@ -83,19 +95,19 @@ Future<void> pumpCommerce(
     ),
   );
   await tester.pumpAndSettle();
+  return (repo, checkoutRepo);
 }
 
 void main() {
   testWidgets('uncertain order can be retried after the cart becomes empty', (
     tester,
   ) async {
-    await pumpCommerce(tester, checkout: true);
+    final (cartRepo, checkoutRepo) = await pumpCommerce(tester, checkout: true);
     final context = tester.element(find.byType(CheckoutScreen));
     final checkout = context.read<CheckoutCubit>();
-    (checkout.repository as FakeCheckout).fails = true;
+    checkoutRepo.fails = true;
     await checkout.place();
-    final cart = context.read<CartCubit>();
-    (cart.repository as ControlledCart).streams['user']!.add(null);
+    cartRepo.streams['user']!.add(const Right(null));
     await tester.pumpAndSettle();
     checkout.invalidate();
     await tester.pumpAndSettle();

@@ -1,8 +1,9 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
-import 'package:bite_food_delivery/features/payments/pages/payment_screen.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
+import 'package:bite_food_delivery/features/payments/data/models/credit_card_model.dart';
+import 'package:bite_food_delivery/features/payments/presentation/pages/payment_screen.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -98,4 +99,12 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  test('CreditCardModel.fromMap handles non-String cardNumber and last4', () {
+    final model = CreditCardModel.fromMap({
+      'cardType': 'visa',
+      'cardNumber': 4242424242421234,
+    });
+    expect(model.last4, '1234');
+  });
 }

@@ -1,9 +1,10 @@
 import 'dart:async';
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/features/checkout/domain/repository/card_payment_gateway.dart';
+import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bite_food_delivery/features/checkout/bloc/checkout_cubit.dart';
-import 'package:bite_food_delivery/features/checkout/domain/card_payment_gateway.dart';
-import 'package:bite_food_delivery/features/checkout/domain/checkout_repository.dart';
 import 'commerce_state_test.dart';
+import 'support/test_doubles.dart';
 
 class FakeCards implements CardPaymentGateway {
   @override
@@ -13,14 +14,15 @@ class FakeCards implements CardPaymentGateway {
   bool fails = false;
   String? result = 'paid-order';
   @override
-  Future<String?> pay(String quoteId) async {
+  Future<Either<Failures, String?>> pay(String quoteId) async {
     calls.add(quoteId);
-    if (fails) throw const CheckoutFailure();
-    return pending == null ? result : pending!.future;
+    if (fails) return const Left(PaymentFailure('failed'));
+    return Right(pending == null ? result : await pending!.future);
   }
 
   @override
-  Future<String?> cancel(String quoteId) async => result;
+  Future<Either<Failures, String?>> cancel(String quoteId) async =>
+      Right(result);
 }
 
 void main() {
@@ -29,7 +31,7 @@ void main() {
     () async {
       final repository = FakeCheckout();
       final cards = FakeCards()..pending = Completer();
-      final c = CheckoutCubit(repository, cards: cards);
+      final c = buildTestCheckoutCubit(repository, cards: cards);
       await c.review('cart', 'home');
       final pending = c.payCard();
       await c.payCard();
@@ -49,7 +51,7 @@ void main() {
     () async {
       final repository = FakeCheckout();
       final cards = FakeCards()..fails = true;
-      final c = CheckoutCubit(repository, cards: cards);
+      final c = buildTestCheckoutCubit(repository, cards: cards);
       await c.review('cart', 'home');
       await c.payCard();
       c.invalidate();
@@ -67,7 +69,7 @@ void main() {
     'verified cancellation clears quote while a concurrent successful charge adopts order',
     () async {
       final cards = FakeCards()..result = null;
-      final c = CheckoutCubit(FakeCheckout(), cards: cards);
+      final c = buildTestCheckoutCubit(FakeCheckout(), cards: cards);
       await c.review('cart', 'home');
       await c.payCard(cancel: true);
       expect(c.state.quote, null);
@@ -82,7 +84,7 @@ void main() {
     'late payment completion after navigation does not emit on closed cubit',
     () async {
       final cards = FakeCards()..pending = Completer();
-      final c = CheckoutCubit(FakeCheckout(), cards: cards);
+      final c = buildTestCheckoutCubit(FakeCheckout(), cards: cards);
       await c.review('cart', 'home');
       final pending = c.payCard();
       await c.close();

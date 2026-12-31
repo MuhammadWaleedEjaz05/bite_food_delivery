@@ -1,17 +1,23 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
-import 'package:bite_food_delivery/features/orders/bloc/order_cubit.dart';
-import 'package:bite_food_delivery/features/orders/models/order_model.dart';
-import 'package:bite_food_delivery/features/orders/pages/order_history_screen.dart';
-import 'package:bite_food_delivery/features/orders/pages/track_order_screen.dart';
-import 'package:bite_food_delivery/features/orders/widgets/courier_contact_card.dart';
-import 'package:bite_food_delivery/features/orders/widgets/order_history_card.dart';
-import 'package:bite_food_delivery/features/payments/models/credit_card_model.dart';
-import 'package:bite_food_delivery/features/restaurants/bloc/restaurants_cubit.dart';
+import 'package:bite_food_delivery/core/errors/failures.dart';
+import 'package:bite_food_delivery/features/orders/bloc/cubit/order_cubit.dart';
+import 'package:bite_food_delivery/features/orders/bloc/states/order_state.dart';
+import 'package:bite_food_delivery/features/orders/data/models/order_model.dart';
+import 'package:bite_food_delivery/features/orders/domain/entity/order_entity.dart';
+import 'package:bite_food_delivery/features/orders/domain/usecases/order_usecases.dart';
+import 'package:bite_food_delivery/features/orders/presentation/pages/order_history_screen.dart';
+import 'package:bite_food_delivery/features/orders/presentation/pages/track_order_screen.dart';
+import 'package:bite_food_delivery/features/orders/presentation/widgets/courier_contact_card.dart';
+import 'package:bite_food_delivery/features/orders/presentation/widgets/order_history_card.dart';
+import 'package:bite_food_delivery/features/payments/domain/entity/credit_card_entity.dart';
+import 'package:bite_food_delivery/features/restaurants/bloc/cubit/restaurants_cubit.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
-import 'package:bite_food_delivery/features/notifications/bloc/notifications_cubit.dart';
+import 'package:bite_food_delivery/features/notifications/bloc/cubit/notifications_cubit.dart';
+import 'package:bite_food_delivery/features/notifications/domain/usecases/notification_usecases.dart';
 import 'package:bite_food_delivery/core/services/phone_call/phone_call_cubit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -19,12 +25,59 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dartz/dartz.dart';
 import 'catalog_state_test.dart' as fixtures;
+import 'support/test_doubles.dart';
+
+class _ControlledOrderRepository extends StubOrderRepository {
+  final activeController =
+      StreamController<Either<Failures, OrderEntity>>.broadcast();
+  final historyController =
+      StreamController<Either<Failures, List<OrderEntity>>>.broadcast();
+  OrderEntity? orderByIdResult;
+  int savedCount = 0;
+  int watchActiveCount = 0;
+  @override
+  String? get currentUserId => 'user-1';
+  @override
+  Stream<Either<Failures, OrderEntity>> watchActiveOrder(String id) {
+    watchActiveCount++;
+    return activeController.stream;
+  }
+
+  @override
+  Future<Either<Failures, OrderEntity?>> getOrderById(String id) async =>
+      Right(orderByIdResult);
+  @override
+  Future<Either<Failures, Unit>> saveActiveOrder(OrderEntity o) async {
+    savedCount++;
+    return const Right(unit);
+  }
+
+  @override
+  Stream<Either<Failures, List<OrderEntity>>> watchOrderHistory(String uid) =>
+      historyController.stream;
+  Future<void> dispose() async {
+    await activeController.close();
+    await historyController.close();
+  }
+}
 
 class FakeNotificationsCubit extends NotificationsCubit {
-  final List<OrderModel> notifications = [];
+  FakeNotificationsCubit._(StubNotificationRepository repo)
+    : super(
+        watchNotifications: WatchNotificationsUsecase(repo),
+        addNotification: AddNotificationUsecase(repo),
+        markAsRead: MarkNotificationReadUsecase(repo),
+        markAllAsRead: MarkAllNotificationsReadUsecase(repo),
+        deleteNotification: DeleteNotificationUsecase(repo),
+        repository: repo,
+      );
+  factory FakeNotificationsCubit() =>
+      FakeNotificationsCubit._(StubNotificationRepository());
+  final List<OrderEntity> notifications = [];
   @override
-  Future<void> notifyOrderStatusChanged(OrderModel order) async {
+  Future<void> notifyOrderStatusChanged(OrderEntity order) async {
     notifications.add(order);
   }
 }
@@ -37,7 +90,7 @@ class FakePhoneCallCubit extends PhoneCallCubit {
   }
 }
 
-final testOrder = OrderModel(
+final testOrder = OrderEntity(
   orderId: 'order-12345678',
   userId: 'user-1',
   restaurantId: '1',
@@ -51,23 +104,48 @@ final testOrder = OrderModel(
 );
 
 class TestOrderCubit extends OrderCubit {
-  OrderModel? _testActive;
+  OrderEntity? _testActive;
 
-  TestOrderCubit({
+  TestOrderCubit._(
+    StubOrderRepository repo, {
     required super.notificationsCubit,
-    OrderModel? active,
-    List<OrderModel>? history,
-  }) : _testActive = active {
+    OrderEntity? active,
+    List<OrderEntity>? history,
+  }) : _testActive = active,
+       super(
+         repository: repo,
+         watchActiveOrder: WatchActiveOrderUsecase(repo),
+         watchOrderHistory: WatchOrderHistoryUsecase(repo),
+         getOrderById: GetOrderByIdUsecase(repo),
+         clearOrderHistory: ClearOrderHistoryUsecase(repo),
+         updateOrderStatus: UpdateOrderStatusUsecase(repo),
+         cancelOrder: CancelOrderUsecase(repo),
+         reorderFromHistory: ReorderFromHistoryUsecase(repo),
+       ) {
     if (active != null) {
-      emit(ActiveOrderUpdated(active));
+      emit(OrderState.activeUpdated(active));
     }
     if (history != null) {
-      emit(OrderHistoryLoaded(history));
+      emit(OrderState.historyLoaded(history));
     }
   }
 
+  factory TestOrderCubit({
+    required NotificationsCubit notificationsCubit,
+    OrderEntity? active,
+    List<OrderEntity>? history,
+  }) => TestOrderCubit._(
+    StubOrderRepository(),
+    notificationsCubit: notificationsCubit,
+    active: active,
+    history: history,
+  );
+
   @override
-  OrderModel? get activeOrder => _testActive ?? super.activeOrder;
+  OrderEntity? get activeOrder => _testActive ?? super.activeOrder;
+
+  @override
+  OrderEntity? get trackedOrder => _testActive ?? super.trackedOrder;
 
   @override
   bool get hasActiveOrder =>
@@ -75,19 +153,19 @@ class TestOrderCubit extends OrderCubit {
       activeOrder!.orderStatus != OrderStatus.delivered &&
       activeOrder!.orderStatus != OrderStatus.cancelled;
 
-  void setActive(OrderModel? order) {
+  void setActive(OrderEntity? order) {
     _testActive = order;
     if (order != null) {
-      emit(ActiveOrderUpdated(order));
+      emit(OrderState.activeUpdated(order));
     } else {
-      emit(OrderInitial());
+      emit(const OrderState.initial());
     }
   }
 }
 
 Future<void> pumpOrderHistory(
   WidgetTester tester, {
-  List<OrderModel> orders = const [],
+  List<OrderEntity> orders = const [],
   String locale = 'en',
   double scale = 1,
   double width = 375,
@@ -103,7 +181,7 @@ Future<void> pumpOrderHistory(
     notificationsCubit: notifications,
     history: orders,
   );
-  final restaurants = RestaurantsCubit(
+  final restaurants = buildTestRestaurantsCubit(
     fixtures.FakeRestaurants()..items = [fixtures.restaurant],
   );
   addTearDown(orderCubit.close);
@@ -140,7 +218,7 @@ Future<void> pumpOrderHistory(
 
 Future<FakePhoneCallCubit> pumpTrackOrder(
   WidgetTester tester, {
-  OrderModel? activeOrder,
+  OrderEntity? activeOrder,
   String locale = 'en',
   double scale = 1,
   double width = 375,
@@ -157,7 +235,7 @@ Future<FakePhoneCallCubit> pumpTrackOrder(
     notificationsCubit: notifications,
     active: activeOrder ?? testOrder,
   );
-  final restaurants = RestaurantsCubit(
+  final restaurants = buildTestRestaurantsCubit(
     fixtures.FakeRestaurants()..items = [fixtures.restaurant],
   );
   addTearDown(orderCubit.close);
@@ -231,14 +309,14 @@ void main() {
     }
   });
 
-  test('OrderModel serialization, deserialization, copyWith', () {
-    final json = testOrder.toJson();
+  test('OrderEntity serialization, deserialization, copyWith', () {
+    final json = OrderModel.fromEntity(testOrder).toJson();
     expect(json['orderId'], 'order-12345678');
     expect(json['totalPrice'], 1450.0);
     expect(json['orderStatus'], 'preparing');
     expect(json['paymentMethod'], 'onCash');
 
-    final parsed = OrderModel.fromJson(json);
+    final parsed = OrderModel.fromJson(json).toEntity();
     expect(parsed.orderId, testOrder.orderId);
     expect(parsed.totalPrice, 1450.0);
     expect(parsed.orderStatus, OrderStatus.preparing);
@@ -246,6 +324,123 @@ void main() {
     final updated = testOrder.copyWith(orderStatus: OrderStatus.cancelled);
     expect(updated.orderStatus, OrderStatus.cancelled);
     expect(updated.totalPrice, 1450.0);
+  });
+
+  test(
+    'loadOrderById does not persist or watch delivered orders as active',
+    () async {
+      final repo = _ControlledOrderRepository()
+        ..orderByIdResult = testOrder.copyWith(
+          orderStatus: OrderStatus.delivered,
+        );
+      final notifications = FakeNotificationsCubit();
+      final cubit = buildTestOrderCubit(
+        notificationsCubit: notifications,
+        repository: repo,
+      );
+      addTearDown(repo.dispose);
+      addTearDown(notifications.close);
+      addTearDown(cubit.close);
+
+      await cubit.loadOrderById(testOrder.orderId);
+      expect(repo.savedCount, 0);
+      expect(repo.watchActiveCount, 0);
+      expect(cubit.activeOrder, isNull);
+      expect(cubit.trackedOrder?.orderStatus, OrderStatus.delivered);
+      expect(cubit.hasActiveOrder, isFalse);
+    },
+  );
+
+  test(
+    'loadOrderById on delivered order preserves a different live activeOrder',
+    () async {
+      final repo = _ControlledOrderRepository()..orderByIdResult = testOrder;
+      final notifications = FakeNotificationsCubit();
+      final cubit = buildTestOrderCubit(
+        notificationsCubit: notifications,
+        repository: repo,
+      );
+      addTearDown(repo.dispose);
+      addTearDown(notifications.close);
+      addTearDown(cubit.close);
+
+      await cubit.loadOrderById(testOrder.orderId);
+      expect(cubit.activeOrder?.orderId, testOrder.orderId);
+
+      final pastOrder = testOrder.copyWith(
+        orderId: 'past-order-99',
+        orderStatus: OrderStatus.delivered,
+      );
+      repo.orderByIdResult = pastOrder;
+      await cubit.loadOrderById(pastOrder.orderId);
+
+      expect(cubit.activeOrder?.orderId, testOrder.orderId);
+      expect(cubit.trackedOrder?.orderId, pastOrder.orderId);
+      expect(cubit.hasActiveOrder, isTrue);
+
+      cubit.clearInspectedOrder();
+      expect(cubit.trackedOrder?.orderId, testOrder.orderId);
+    },
+  );
+
+  test(
+    'active order listener clears active order when status becomes cancelled',
+    () async {
+      final repo = _ControlledOrderRepository()..orderByIdResult = testOrder;
+      final notifications = FakeNotificationsCubit();
+      final cubit = buildTestOrderCubit(
+        notificationsCubit: notifications,
+        repository: repo,
+      );
+      addTearDown(repo.dispose);
+      addTearDown(notifications.close);
+      addTearDown(cubit.close);
+
+      await cubit.loadOrderById(testOrder.orderId);
+      expect(cubit.hasActiveOrder, isTrue);
+
+      final cancelled = testOrder.copyWith(orderStatus: OrderStatus.cancelled);
+      repo.activeController.add(Right(cancelled));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(cubit.activeOrder, isNull);
+      expect(cubit.hasActiveOrder, isFalse);
+      expect(cubit.state, OrderState.cancelled(cancelled));
+    },
+  );
+
+  test('OrderCubit.clearSession cancels history subscription', () async {
+    final repo = _ControlledOrderRepository();
+    final notifications = FakeNotificationsCubit();
+    final cubit = buildTestOrderCubit(
+      notificationsCubit: notifications,
+      repository: repo,
+    );
+    addTearDown(repo.dispose);
+    addTearDown(notifications.close);
+    addTearDown(cubit.close);
+
+    cubit.loadOrderHistory('user-1');
+    repo.historyController.add(Right([testOrder]));
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      cubit.state.whenOrNull(historyLoaded: (orders) => orders.length),
+      1,
+    );
+
+    cubit.clearSession();
+    expect(cubit.state, const OrderState.initial());
+    repo.historyController.add(Right([testOrder]));
+    await Future<void>.delayed(Duration.zero);
+    expect(cubit.state, const OrderState.initial());
+  });
+
+  testWidgets('TrackOrderScreen handles short order IDs safely', (tester) async {
+    await pumpTrackOrder(tester, activeOrder: testOrder.copyWith(orderId: 'o1'));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.text('#o1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('OrderHistoryScreen renders tabs and cards', (tester) async {

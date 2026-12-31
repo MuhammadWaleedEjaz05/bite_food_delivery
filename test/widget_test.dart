@@ -1,19 +1,16 @@
 import 'support/catalog_fixtures.dart';
-import 'package:bite_food_delivery/features/dashboard/widgets/dashboard_navigation_bar.dart';
+import 'support/test_doubles.dart';
+import 'package:bite_food_delivery/features/dashboard/presentation/widgets/dashboard_navigation_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
-import 'package:bite_food_delivery/features/home/pages/home_screen.dart';
-import 'package:bite_food_delivery/features/categories/bloc/categories_cubit.dart';
-import 'package:bite_food_delivery/features/restaurants/bloc/restaurants_cubit.dart';
-import 'package:bite_food_delivery/features/addresses/bloc/address_cubit.dart';
-import 'package:bite_food_delivery/features/cart/bloc/cart_cubit.dart';
+import 'package:bite_food_delivery/features/home/presentation/pages/home_screen.dart';
 import 'package:bite_food_delivery/widgets/app_category_card.dart';
-import 'package:bite_food_delivery/features/home/widgets/home_search_button.dart';
+import 'package:bite_food_delivery/features/home/presentation/widgets/home_search_button.dart';
 import 'catalog_state_test.dart' as fixtures;
 
 Future<void> pumpHome(
@@ -31,18 +28,18 @@ Future<void> pumpHome(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final categories = CategoriesCubit(
+  final categories = buildTestCategoriesCubit(
     fixtures.FakeCategories()
       ..items = List.filled(count, fixtures.category)
       ..fails = fails,
   );
-  final restaurants = RestaurantsCubit(
+  final restaurants = buildTestRestaurantsCubit(
     fixtures.FakeRestaurants()
       ..items = [fixtures.restaurant]
       ..fails = fails,
   );
-  final address = AddressCubit();
-  final cart = CartCubit(MemoryCartRepository());
+  final address = buildTestAddressCubit();
+  final cart = buildTestCartCubit(MemoryCartRepository());
   addTearDown(categories.close);
   addTearDown(restaurants.close);
   addTearDown(address.close);

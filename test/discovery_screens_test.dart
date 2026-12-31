@@ -6,18 +6,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:bite_food_delivery/features/discovery/bloc/discovery_cubit.dart';
-import 'package:bite_food_delivery/features/discovery/pages/discovery_screen.dart';
-import 'package:bite_food_delivery/features/favourites/pages/favourites_screen.dart';
-import 'package:bite_food_delivery/features/favourites/bloc/favourite_cubit.dart';
+import 'package:bite_food_delivery/features/discovery/bloc/cubit/discovery_cubit.dart';
+import 'package:bite_food_delivery/features/discovery/presentation/pages/discovery_screen.dart';
+import 'package:bite_food_delivery/features/favourites/presentation/pages/favourites_screen.dart';
+import 'package:bite_food_delivery/features/favourites/bloc/cubit/favourite_cubit.dart';
 import 'package:bite_food_delivery/l10n/app_localizations.dart';
-import 'package:bite_food_delivery/app/theme/app_theme.dart';
+import 'package:bite_food_delivery/app/themes/app_theme.dart';
 import 'package:bite_food_delivery/app/constants/app_localizations_delegates.dart';
 import 'package:bite_food_delivery/widgets/app_food_card.dart';
 import 'package:bite_food_delivery/widgets/app_restaurant_card.dart';
 import 'package:bite_food_delivery/widgets/app_favorite_button.dart';
 import 'catalog_state_test.dart' as fixtures;
 import 'support/catalog_fixtures.dart';
+import 'support/test_doubles.dart';
 
 Future<DiscoveryCubit> pumpDiscovery(
   WidgetTester tester, {
@@ -27,21 +28,23 @@ Future<DiscoveryCubit> pumpDiscovery(
   bool saved = false,
   bool guest = false,
   bool fails = false,
+  fixtures.FakeRestaurants? restaurantsRepo,
   Brightness brightness = Brightness.light,
 }) async {
   tester.view.physicalSize = Size(width, 812);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final c = DiscoveryCubit(
-    fixtures.FakeRestaurants()
-      ..items = [fixtures.restaurant]
-      ..fails = fails,
+  final c = buildTestDiscoveryCubit(
+    restaurantsRepo ??
+        (fixtures.FakeRestaurants()
+          ..items = [fixtures.restaurant]
+          ..fails = fails),
     MemoryFoodRepository(),
   );
   final repo = MemoryFavouritesRepository()
     ..users['test'] = {'foodItem:dish', 'restaurant:1'};
-  final f = FavouriteCubit(repo);
+  final f = buildTestFavouriteCubit(repo);
   if (!guest) f.bindUser('test');
   addTearDown(c.close);
   addTearDown(f.close);
@@ -170,14 +173,17 @@ void main() {
     },
   );
   testWidgets('initial repository failure offers retry', (tester) async {
-    final c = await pumpDiscovery(tester, fails: true);
+    final repo = fixtures.FakeRestaurants()
+      ..items = [fixtures.restaurant]
+      ..fails = true;
+    final c = await pumpDiscovery(tester, restaurantsRepo: repo);
     await tester.scrollUntilVisible(
       find.text('Try again'),
       150,
       scrollable: scrollable,
     );
     expect(find.text('Try again'), findsOneWidget);
-    (c.restaurants as fixtures.FakeRestaurants).fails = false;
+    repo.fails = false;
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(c.state.failed, false);
